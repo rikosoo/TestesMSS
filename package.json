@@ -1,0 +1,8 @@
+{
+  "name": "caso-atlantica",
+  "version": "1.0.0",
+  "description": "Exercício de resposta a incidentes estilo caso de mistério, com painel admin",
+  "private": true,
+  "scripts": { "start": "node server.js", "test": "node test/smoke.js" },
+  "engines": { "node": ">=18" }
+}

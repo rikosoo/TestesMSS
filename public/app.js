@@ -1,0 +1,267 @@
+'use strict';
+// SPA sem dependências. Todo texto vindo do servidor entra no DOM via textContent (sem innerHTML).
+const $app = document.getElementById('app');
+const $modal = document.getElementById('modal-root');
+let me = null;
+
+// ------------------------------------------------------------ utilidades
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c));
+  return el;
+}
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : (method === 'GET' ? {} : { 'Content-Type': 'application/json' }), body: method === 'GET' ? undefined : JSON.stringify(body || {}) });
+  let j = {}; try { j = await r.json(); } catch (e) { /* vazio */ }
+  if (r.status === 401 && url !== '/api/login') { me = null; renderLogin(); throw new Error('sessão'); }
+  if (!r.ok) throw new Error(j.error || 'Erro ' + r.status);
+  return j;
+}
+const fmt = (t) => new Date(t).toLocaleString('pt-BR');
+const TYPE = { evidence: 'Evidência', news: 'Notícia', memo: 'Comunicado' };
+const TAGS = { core: 'núcleo', 'clue-a': 'pista minerador', 'clue-b': 'pista ransomware', noise: 'ruído', context: 'contexto', outcome: 'desfecho', adminonly: 'só admin' };
+function modal(title, content, wide) {
+  const close = () => { $modal.textContent = ''; };
+  $modal.textContent = '';
+  const m = h('div', { class: 'modal' }, h('div', { class: 'row' }, h('h2', { class: 'grow', style: undefined }, title), h('button', { onclick: close }, 'Fechar')), content);
+  const bg = h('div', { class: 'modal-bg', onmousedown: (e) => { if (e.target === bg) close(); } }, m);
+  $modal.append(bg);
+  return close;
+}
+function toast(msg) { modal('Aviso', h('p', null, msg)); }
+function secretModal(title, user, pw) {
+  modal(title, h('div', null, h('p', null, 'Usuário: ', h('b', null, user)), h('p', null, 'Senha (mostrada uma única vez): ', h('span', { class: 'pw' }, pw))));
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.message !== 'sessão') toast(e.message); } };
+
+// ------------------------------------------------------------ texto formatado (markdown mínimo e seguro)
+function inline(text) {
+  const out = []; const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g; let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const t = m[0];
+    out.push(t.startsWith('**') ? h('b', null, t.slice(2, -2)) : t.startsWith('`') ? h('code', null, t.slice(1, -1)) : h('i', null, t.slice(1, -1)));
+    last = m.index + t.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+function renderMd(src) {
+  const box = h('div'); const lines = src.split('\n'); let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    if (l.startsWith('## ')) { box.append(h('h2', null, inline(l.slice(3)))); i++; }
+    else if (l.startsWith('# ')) { box.append(h('h1', null, inline(l.slice(2)))); i++; }
+    else if (l.startsWith('> ')) { const q = []; while (i < lines.length && lines[i].startsWith('>')) q.push(lines[i++].replace(/^>\s?/, '')); box.append(h('blockquote', null, inline(q.join(' ')))); }
+    else if (/^[-*] /.test(l)) { const ul = h('ul'); while (i < lines.length && /^[-*] /.test(lines[i])) ul.append(h('li', null, inline(lines[i++].slice(2)))); box.append(ul); }
+    else if (/^\d+\. /.test(l)) { const ol = h('ol'); while (i < lines.length && /^\d+\. /.test(lines[i])) ol.append(h('li', null, inline(lines[i++].replace(/^\d+\.\s/, '')))); box.append(ol); }
+    else if (l.startsWith('|')) {
+      const rows = []; while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++]);
+      const cells = (r) => r.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const t = h('table'); rows.forEach((r, idx) => { if (/^\|[-| ]+\|$/.test(r)) return; t.append(h('tr', null, cells(r).map((c) => h(idx === 0 ? 'th' : 'td', null, inline(c))))); });
+      box.append(t);
+    } else { const p = []; while (i < lines.length && lines[i].trim() && !/^(#|>|[-*] |\d+\. |\|)/.test(lines[i])) p.push(lines[i++]); box.append(h('p', null, inline(p.join(' ')))); }
+  }
+  return box;
+}
+function renderLog(body) {
+  const lines = body.replace(/\n$/, '').split('\n');
+  const count = h('span', { class: 'mut' });
+  const box = h('div', { class: 'log' });
+  const els = lines.map((t) => { const d = h('div', { class: 'ln' + (t.startsWith('#') ? ' cm' : '') }); d.dataset.t = t; d.textContent = t; box.append(d); return d; });
+  const inp = h('input', { type: 'text', placeholder: 'Filtrar linhas (ex.: jsilva, 4688, 198.51.100)…' });
+  const only = h('input', { type: 'checkbox', checked: true });
+  function apply() {
+    const q = inp.value.toLowerCase(); let n = 0;
+    els.forEach((d) => {
+      const t = d.dataset.t; const hit = !q || t.toLowerCase().includes(q);
+      d.classList.toggle('hide', !hit && only.checked);
+      d.textContent = '';
+      if (q && hit) { const lo = t.toLowerCase(); let p = 0, k; while ((k = lo.indexOf(q, p)) >= 0) { d.append(t.slice(p, k), h('mark', null, t.slice(k, k + q.length))); p = k + q.length; } d.append(t.slice(p)); }
+      else d.textContent = t;
+      if (hit) n++;
+    });
+    count.textContent = q ? `${n} de ${lines.length} linhas` : `${lines.length} linhas`;
+  }
+  inp.addEventListener('input', apply); only.addEventListener('change', apply); apply();
+  return h('div', null, h('div', { class: 'toolbar' }, inp, h('label', { class: 'chk' }, only, 'só linhas que casam'), count), box);
+}
+function docView(d) {
+  return h('div', null,
+    h('div', { class: 'row' }, h('span', { class: 'badge ' + d.type }, TYPE[d.type] || d.type), h('span', { class: 'badge' }, 'Dia ' + d.day), h('span', { class: 'mut' }, d.source)),
+    d.type === 'evidence' && h('h2', null, d.title),
+    d.type === 'evidence' ? renderLog(d.body) : h('div', { class: 'doc ' + d.type }, renderMd(d.body)));
+}
+
+// ------------------------------------------------------------ login
+function renderLogin(err) {
+  const u = h('input', { autocomplete: 'username', autofocus: true }); const p = h('input', { type: 'password', autocomplete: 'current-password' });
+  const e = h('div', { class: 'err' }, err || '');
+  const go = async (ev) => { ev.preventDefault(); try { me = await api('POST', '/api/login', { username: u.value, password: p.value }); boot(); } catch (x) { e.textContent = x.message; } };
+  $app.textContent = '';
+  $app.append(h('form', { class: 'login card', onsubmit: go }, h('h1', null, 'Caso Atlântica'), h('p', { class: 'mut' }, 'Exercício de resposta a incidentes. Entre com a conta fornecida pelo facilitador.'),
+    h('label', null, 'Usuário'), u, h('label', null, 'Senha'), p, e, h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Entrar'))));
+}
+
+// ------------------------------------------------------------ layout comum
+function shell(content, side) {
+  $app.textContent = '';
+  $app.append(
+    h('div', { class: 'top' }, h('h1', null, '🕵️ Caso Atlântica · Resposta a Incidentes'), h('span', { class: 'who' }, `${me.name} (${me.role === 'admin' ? 'facilitador' : 'Dia ' + me.day + ' liberado'})`),
+      h('button', { class: 'small', onclick: async () => { await api('POST', '/api/logout', {}); me = null; renderLogin(); } }, 'Sair')),
+    side ? h('div', { class: 'layout' }, h('aside', null, side), h('main', null, content)) : h('main', null, content));
+}
+const route = () => (location.hash || '#/').slice(1).split('/').filter(Boolean);
+
+// ------------------------------------------------------------ jogador
+async function renderPlayer() {
+  const [view, arg] = route();
+  const docs = await api('GET', '/api/docs');
+  const days = [...new Set(docs.map((d) => d.day))].sort();
+  const side = h('div', { class: 'nav' },
+    h('a', { href: '#/', class: !view ? 'on' : '' }, 'Início'),
+    h('a', { href: '#/req', class: view === 'req' ? 'on' : '' }, 'Solicitar evidência'),
+    h('a', { href: '#/answer', class: view === 'answer' ? 'on' : '' }, 'Resposta final'),
+    days.map((day) => [h('h3', null, 'Dia ' + day), docs.filter((d) => d.day === day).map((d) => h('a', { href: '#/doc/' + d.id, class: view === 'doc' && arg === d.id ? 'on' : '' }, !d.seen && h('span', { class: 'dot' }), d.title, h('small', null, `${TYPE[d.type]} · ${d.source}`)))]));
+  let main;
+  if (view === 'doc') { const d = await api('GET', '/api/docs/' + arg).catch(() => null); main = d ? docView(d) : h('p', null, 'Documento indisponível.'); }
+  else if (view === 'req') main = await requestsView();
+  else if (view === 'answer') main = await answerView();
+  else main = h('div', { class: 'card' }, h('h2', null, 'Bem-vindo(a) ao time de resposta'),
+    h('p', null, `Você tem acesso até o Dia ${me.day}. Comece pelo "Dossiê do caso" e pelo "Catálogo de fontes de log". Há mais de uma atividade maliciosa no ambiente, e nem tudo o que chega é relevante.`),
+    h('p', { class: 'mut' }, 'Use o filtro em cada log para seguir um usuário, host ou IP. Quando precisar de outra fonte, vá em "Solicitar evidência".'));
+  shell(main, side);
+}
+async function requestsView() {
+  const list = await api('GET', '/api/requests');
+  const t = h('textarea', { placeholder: 'Ex.: Splunk wineventlog do host wks-log-0231, 03/11 00:00 a 06:00, eventos 4624 e 4688' });
+  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Solicitar evidência'), h('p', { class: 'mut' }, 'Informe a fonte (Splunk/QRadar/Falcon), o host, usuário ou IP e a janela de tempo. O facilitador decide o que libera.'), t,
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => { await api('POST', '/api/requests', { text: t.value }); renderPlayer(); }) }, 'Enviar pedido'))),
+    h('div', { class: 'card' }, h('h3', null, 'Seus pedidos'), list.length ? h('table', null, h('tr', null, ['Quando', 'Pedido', 'Status', 'Resposta'].map((x) => h('th', null, x))), list.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, r.text), h('td', null, r.status), h('td', null, r.answer || '—')))) : h('p', { class: 'mut' }, 'Nenhum pedido ainda.')));
+}
+async function answerView() {
+  const [form, prev] = await Promise.all([api('GET', '/api/form'), api('GET', '/api/submission')]);
+  const a = (prev && prev.answers) || {}; const inputs = {};
+  const checks = form.containment.map((c) => { const i = h('input', { type: 'checkbox', checked: (a.containment || []).includes(c.id) }); inputs[c.id] = i; return h('label', { class: 'chk' }, i, c.label); });
+  const notes = h('textarea', { placeholder: 'Resumo da linha do tempo, evidências e por que o atacante secundário não é a prioridade.' }); notes.value = a.notes || '';
+  const fields = form.fields.map((f) => { const i = h('input', { value: a[f.id] || '' }); inputs[f.id] = i; return [h('label', null, f.label), i]; });
+  return h('div', { class: 'card' }, h('h2', null, 'Resposta final'),
+    h('p', { class: 'mut' }, prev ? `Última resposta enviada em ${fmt(prev.at)}. Você pode reenviar; vale a mais recente.` : 'Você pode reenviar quantas vezes quiser; vale a mais recente.'),
+    prev && prev.revealed && h('p', { class: 'ok' }, `Pontuação liberada pelo facilitador: ${prev.score}/100`),
+    fields, h('h3', null, 'Ações de contenção'), checks, h('label', null, 'Justificativa'), notes,
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => {
+      const body = { notes: notes.value, containment: form.containment.filter((c) => inputs[c.id].checked).map((c) => c.id) };
+      form.fields.forEach((f) => { body[f.id] = inputs[f.id].value; });
+      await api('POST', '/api/submission', body); toast('Resposta registrada.'); renderPlayer();
+    }) }, 'Enviar resposta')));
+}
+
+// ------------------------------------------------------------ admin
+let adm = null; let selected = new Set(); let tab = 'users';
+async function renderAdmin() {
+  adm = await api('GET', '/api/admin/state');
+  const pend = adm.requests.filter((r) => r.status === 'pendente').length;
+  const tabs = [['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['subs', 'Respostas'], ['key', 'Gabarito']];
+  const views = { users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
+  shell(h('div', null, h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#', class: tab === k ? 'on' : '', onclick: (e) => { e.preventDefault(); tab = k; renderAdmin(); } }, l))), views[tab]()));
+}
+const dayOptions = (cur) => [0, 1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === cur }, d === 0 ? 'Nenhum' : 'Dia ' + d));
+const docOptions = () => adm.docs.map((d) => h('option', { value: d.id }, `D${d.day} · ${d.title.slice(0, 70)}`));
+
+function adminUsers() {
+  const players = adm.users;
+  const nu = { username: h('input', { placeholder: 'usuário' }), name: h('input', { placeholder: 'nome (opcional)' }), password: h('input', { placeholder: 'senha (vazio = gerar)' }), day: h('select', null, dayOptions(1)) };
+  const bulkDay = h('select', null, dayOptions(1)); const bulkDoc = h('select', null, docOptions()); const bulkMode = h('select', null, h('option', { value: 'allow' }, 'Liberar'), h('option', { value: 'deny' }, 'Bloquear'), h('option', { value: 'inherit' }, 'Padrão (pelo dia)'));
+  const sel = () => [...selected];
+  const needSel = () => { if (!selected.size) throw new Error('Selecione ao menos um usuário.'); };
+  return h('div', null,
+    h('div', { class: 'card' }, h('h3', null, 'Ações em lote (usuários selecionados)'), h('div', { class: 'row' },
+      h('span', null, 'Dia liberado:'), bulkDay, h('button', { onclick: guard(async () => { needSel(); await api('POST', '/api/admin/bulk', { userIds: sel(), day: Number(bulkDay.value) }); renderAdmin(); }) }, 'Aplicar dia'),
+      h('span', { class: 'mut' }, '|'), bulkMode, bulkDoc, h('button', { onclick: guard(async () => { needSel(); await api('POST', '/api/admin/bulk', { userIds: sel(), docId: bulkDoc.value, mode: bulkMode.value }); renderAdmin(); }) }, 'Aplicar ao documento'))),
+    h('div', { class: 'card' }, h('table', null,
+      h('tr', null, h('th', null, h('input', { type: 'checkbox', onchange: (e) => { selected = e.target.checked ? new Set(players.filter((u) => u.role !== 'admin').map((u) => u.id)) : new Set(); renderAdmin(); } })), ['Usuário', 'Dia liberado', 'Exceções', 'Lidos', 'Ativo', ''].map((x) => h('th', null, x))),
+      players.map((u) => h('tr', null,
+        h('td', null, u.role === 'admin' ? '' : h('input', { type: 'checkbox', checked: selected.has(u.id), onchange: (e) => { e.target.checked ? selected.add(u.id) : selected.delete(u.id); } })),
+        h('td', null, h('b', null, u.username), h('div', { class: 'mut' }, u.name + (u.role === 'admin' ? ' · admin' : ''))),
+        h('td', null, u.role === 'admin' ? '—' : h('select', { onchange: guard(async (e) => { await api('PATCH', '/api/admin/users/' + u.id, { day: Number(e.target.value) }); renderAdmin(); }) }, dayOptions(u.day))),
+        h('td', null, Object.keys(u.overrides).length || '—'), h('td', null, u.seenCount),
+        h('td', null, h('input', { type: 'checkbox', checked: u.active, disabled: u.id === me.id, onchange: guard(async (e) => { await api('PATCH', '/api/admin/users/' + u.id, { active: e.target.checked }); renderAdmin(); }) })),
+        h('td', null, h('div', { class: 'row' },
+          u.role !== 'admin' && h('button', { class: 'small', onclick: () => userDocs(u) }, 'Documentos'),
+          h('button', { class: 'small', onclick: guard(async () => { const r = await api('PATCH', '/api/admin/users/' + u.id, { resetPassword: true }); secretModal('Nova senha', u.username, r.password); }) }, 'Nova senha'),
+          u.id !== me.id && h('button', { class: 'small danger', onclick: guard(async () => { if (confirm('Excluir ' + u.username + '?')) { await api('DELETE', '/api/admin/users/' + u.id); selected.delete(u.id); renderAdmin(); } }) }, 'Excluir')))))) ),
+    h('div', { class: 'card' }, h('h3', null, 'Novo usuário'), h('div', { class: 'row' }, nu.username, nu.name, nu.password, nu.day,
+      h('button', { class: 'primary', onclick: guard(async () => { const r = await api('POST', '/api/admin/users', { username: nu.username.value, name: nu.name.value, password: nu.password.value, day: Number(nu.day.value) }); secretModal('Usuário criado', r.username, r.password); renderAdmin(); }) }, 'Criar'))));
+}
+function userDocs(u) {
+  const rows = adm.docs.map((d) => {
+    const ov = u.overrides[d.id] || 'inherit';
+    const eff = ov === 'deny' ? false : ov === 'allow' ? true : (!d.adminOnly && d.day <= u.day);
+    const s = h('select', { onchange: guard(async (e) => { await api('POST', '/api/admin/bulk', { userIds: [u.id], docId: d.id, mode: e.target.value }); u.overrides = (await api('GET', '/api/admin/state')).users.find((x) => x.id === u.id).overrides; userDocs(u); }) },
+      ['inherit', 'allow', 'deny'].map((m) => h('option', { value: m, selected: m === ov }, { inherit: 'Padrão (pelo dia)', allow: 'Liberado', deny: 'Bloqueado' }[m])));
+    return h('tr', null, h('td', null, 'D' + d.day), h('td', null, d.title, h('div', { class: 'mut' }, d.source)), h('td', null, h('span', { class: 'badge ' + d.tag }, TAGS[d.tag] || d.tag)), h('td', { class: eff ? 'ok' : 'mut' }, eff ? 'visível' : 'oculto'), h('td', null, s));
+  });
+  modal(`Documentos de ${u.username} (dia ${u.day})`, h('table', null, h('tr', null, ['Dia', 'Documento', 'Tipo', 'Agora', 'Regra'].map((x) => h('th', null, x))), rows));
+}
+function adminDocs() {
+  return h('div', null, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => editDoc(null) }, 'Novo documento'), h('span', { class: 'mut' }, 'Rótulos (núcleo, pista, ruído) só aparecem para você.')),
+    h('div', { class: 'card' }, h('table', null, h('tr', null, ['Dia', 'Tipo', 'Rótulo', 'Título', ''].map((x) => h('th', null, x))),
+      adm.docs.map((d) => h('tr', null, h('td', null, d.day), h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + (d.adminOnly ? 'adminonly' : d.tag) }, d.adminOnly ? 'só admin' : (TAGS[d.tag] || d.tag))),
+        h('td', null, d.title, h('div', { class: 'mut' }, d.source)),
+        h('td', null, h('div', { class: 'row' }, h('button', { class: 'small', onclick: guard(async () => { const x = await api('GET', '/api/admin/docs/' + d.id); modal(x.title, docView(x)); }) }, 'Ver'), h('button', { class: 'small', onclick: guard(async () => editDoc(await api('GET', '/api/admin/docs/' + d.id))) }, 'Editar'),
+          h('button', { class: 'small danger', onclick: guard(async () => { if (confirm('Excluir "' + d.title + '"?')) { await api('DELETE', '/api/admin/docs/' + d.id); renderAdmin(); } }) }, 'Excluir'))))))));
+}
+function editDoc(d) {
+  const f = { id: h('input', { value: d ? d.id : '', disabled: !!d }), title: h('input', { value: d ? d.title : '' }), source: h('input', { value: d ? d.source : '' }), day: h('select', null, [1, 2, 3, 4, 5].map((x) => h('option', { value: x, selected: d && d.day === x }, 'Dia ' + x))),
+    type: h('select', null, ['news', 'evidence', 'memo'].map((x) => h('option', { value: x, selected: d && d.type === x }, TYPE[x]))), tag: h('select', null, Object.keys(TAGS).filter((t) => t !== 'adminonly').map((x) => h('option', { value: x, selected: d && d.tag === x }, TAGS[x]))),
+    admin: h('input', { type: 'checkbox', checked: d && d.adminOnly }), body: h('textarea', { class: 'big' }) };
+  f.body.value = d ? d.body : ''; f.body.style.minHeight = '300px'; f.body.style.fontFamily = 'ui-monospace,monospace';
+  const close = modal(d ? 'Editar documento' : 'Novo documento', h('div', null, h('label', null, 'ID (único, ex.: d3-novo-log)'), f.id, h('label', null, 'Título'), f.title, h('label', null, 'Fonte (ex.: Splunk, Portal CiberRadar)'), f.source,
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', null, 'Dia'), f.day), h('div', { class: 'grow' }, h('label', null, 'Tipo'), f.type), h('div', { class: 'grow' }, h('label', null, 'Rótulo (só você vê)'), f.tag)),
+    h('label', { class: 'chk' }, f.admin, 'Somente admin (só aparece se liberado manualmente a um usuário)'), h('label', null, 'Conteúdo (notícias/comunicados aceitam # título, ## subtítulo, - lista, **negrito**; evidências são texto puro)'), f.body,
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => {
+      await api('POST', '/api/admin/docs', { id: f.id.value, title: f.title.value, source: f.source.value, day: Number(f.day.value), type: f.type.value, tag: f.tag.value, adminOnly: f.admin.checked, body: f.body.value }); close(); renderAdmin();
+    }) }, 'Salvar'))));
+}
+function adminReqs() {
+  const list = adm.requests;
+  if (!list.length) return h('p', { class: 'mut' }, 'Nenhum pedido.');
+  return h('div', null, list.map((r) => {
+    const rel = h('select', null, h('option', { value: '' }, '— não liberar documento —'), docOptions()); const ans = h('input', { placeholder: 'resposta ao jogador (opcional)', value: r.answer });
+    return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, r.username), h('span', { class: 'mut' }, fmt(r.at)), h('span', { class: 'badge' }, r.status)), h('p', null, r.text),
+      h('div', { class: 'row' }, rel, ans, h('button', { class: 'primary small', onclick: guard(async () => { await api('POST', '/api/admin/requests/' + r.id, { status: 'atendido', answer: ans.value, releaseDocId: rel.value }); renderAdmin(); }) }, 'Atender'),
+        h('button', { class: 'small danger', onclick: guard(async () => { await api('POST', '/api/admin/requests/' + r.id, { status: 'negado', answer: ans.value }); renderAdmin(); }) }, 'Negar')));
+  }));
+}
+function adminSubs() {
+  if (!adm.submissions.length) return h('p', { class: 'mut' }, 'Nenhuma resposta enviada.');
+  const labels = Object.fromEntries(adm.form.containment.map((c) => [c.id, c.label]));
+  return h('div', null, adm.submissions.map((s) => h('div', { class: 'card' },
+    h('div', { class: 'row' }, h('b', null, s.username), h('span', { class: 'mut' }, `${fmt(s.at)} · dia ${s.dayAtSubmit}`), h('span', { class: s.score >= 70 ? 'ok' : s.score >= 40 ? 'warn' : 'bad' }, `${s.score}/100`), h('span', { class: 'grow' }),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: s.revealed, onchange: guard(async (e) => { await api('POST', '/api/admin/submissions/' + s.id, { revealed: e.target.checked }); renderAdmin(); }) }), 'nota visível ao jogador')),
+    h('table', null, s.detail.map((d) => h('tr', null, h('td', { class: d.ok ? 'ok' : d.points < 0 ? 'bad' : 'mut' }, d.ok ? '✔' : d.points < 0 ? '✖' : '–'), h('td', null, d.label), h('td', null, `${d.points}/${d.max}`)))),
+    h('details', null, h('summary', { class: 'mut' }, 'Respostas enviadas'), h('pre', { class: 'log' }, adm.form.fields.map((f) => `${f.label}: ${s.answers[f.id] || ''}`).join('\n') + '\n\nContenção: ' + (s.answers.containment || []).map((c) => labels[c]).join('; ') + '\n\nJustificativa: ' + (s.answers.notes || ''))))));
+}
+function adminKey() {
+  const f = adm.form;
+  return h('div', null, h('div', { class: 'card' }, h('h3', null, 'Gabarito da resposta final'), h('table', null, h('tr', null, ['Campo', 'Resposta esperada', 'Pontos'].map((x) => h('th', null, x))), f.fields.map((x) => h('tr', null, h('td', null, x.label), h('td', null, x.answer.join(' / ')), h('td', null, x.weight))))),
+    h('div', { class: 'card' }, h('h3', null, 'Contenção'), h('table', null, f.containment.map((c) => h('tr', null, h('td', { class: c.weight > 0 ? 'ok' : 'bad' }, c.weight > 0 ? 'correta' : 'errada'), h('td', null, c.label), h('td', null, c.weight))))),
+    h('div', { class: 'card' }, h('h3', null, 'Linha do tempo real'), h('p', null, 'Está no documento "Debrief e linha do tempo real" (Dia 5, só admin). ', h('button', { class: 'small', onclick: guard(async () => { const x = await api('GET', '/api/admin/docs/d5-debrief'); modal(x.title, docView(x)); }) }, 'Abrir'))));
+}
+
+// ------------------------------------------------------------ boot
+async function boot() {
+  try { if (!me) me = await api('GET', '/api/me'); } catch (e) { return renderLogin(); }
+  try { await (me.role === 'admin' ? renderAdmin() : renderPlayer()); } catch (e) { if (e.message !== 'sessão') toast(e.message); }
+}
+window.addEventListener('hashchange', () => { if (me && me.role !== 'admin') boot(); });
+boot();
