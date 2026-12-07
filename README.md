@@ -38,6 +38,16 @@ Os jogadores registram **ações de resposta** (isolar host, desabilitar conta, 
 - **Modo manual** (padrão): o sistema só sugere; você aplica ou desfaz por equipe, bom para conduzir ao vivo. **Modo automático:** libera e oculta documentos sozinho ao chegar o dia da regra.
 - Os documentos de ramificação nunca aparecem pelo dia, apenas quando uma regra ou você os libera. As regras podem ser editadas em JSON na própria aba.
 
+## Relatório final por equipe
+Na aba Ramificações, cada equipe tem **Abrir relatório**. Ele mostra:
+- o caminho em que a equipe terminou, o impacto e a nota;
+- **linha do tempo lado a lado**: o que o atacante fez em cada dia e o que a equipe fez, com cada etapa marcada como "evitada" (e por qual ação) ou "ocorreu";
+- **avaliação das decisões**: no ponto ideal, a tempo mas fora da janela, tarde demais, não feita ou prejudicial, com a explicação;
+- **pistas** que levavam ao atacante real e se a equipe as abriu;
+- **perguntas de discussão** específicas do caminho.
+
+O botão **Imprimir / salvar PDF** usa o próprio navegador (o layout de impressão é claro e sem menus). Marque **liberar ao jogador** para a equipe ver o próprio relatório (a nota só aparece se você a tiver liberado antes). Os dados da linha do tempo e das avaliações ficam em `scenario/timeline.js`.
+
 ## Painel do facilitador
 - **Usuários:** cria contas, define o dia liberado, seleciona vários e aplica em lote (dia ou liberar/bloquear um documento específico).
 - **Documentos:** vê, edita, cria e apaga. Cada documento tem um rótulo só seu (núcleo, pista do minerador, pista do ransomware, ruído...). Marque "somente admin" para nunca aparecer pelo dia.

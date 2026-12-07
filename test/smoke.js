@@ -10,6 +10,7 @@ async function call(method, url, body, cookie) {
   const ck = (r.headers.get('set-cookie') || '').split(';')[0]; let j = null; try { j = await r.json(); } catch (e) { /* */ }
   return { s: r.status, j, ck };
 }
+const ev2 = (rep, day, t) => rep.rows.find((r) => r.day === day).events.find((x) => x.text.includes(t));
 (async () => {
   for (let i = 0; i < 40; i++) { try { await fetch(base + '/'); break; } catch (e) { await new Promise((r) => setTimeout(r, 100)); } }
   const bad = await call('POST', '/api/login', { username: 'admin', password: 'x' }); assert.equal(bad.s, 401);
@@ -83,5 +84,18 @@ async function call(method, url, body, cookie) {
   const e = await mk('aluno5', 5); await call('PATCH', '/api/admin/users/' + e.id, { day: 5 }, A);
   assert.equal((await call('GET', '/api/docs/d5-fail', null, e.ck)).s, 200, 'sem ações cai no caminho padrão');
   assert.equal((await call('GET', '/api/admin/state', null, b.ck)).s, 403);
+  // ---- relatório final
+  const rep = (await call('GET', '/api/admin/report/' + c.id, null, A)).j;
+  assert.equal(rep.path.title, 'Contenção antes da detonação');
+  const ev = (day, t) => rep.rows.find((r) => r.day === day).events.find((x) => x.text.includes(t));
+  assert(!ev(3, 'LSASS').prevented, 'ações no Dia 4 não evitam o Dia 3'); assert(ev(5, 'tarefa agendada').prevented, 'detonação evitada');
+  assert(rep.assessments.some((a) => a.label.includes('GPO') && a.status === 'ideal'));
+  assert(rep.discussion.length >= 4);
+  const repB = (await call('GET', '/api/admin/report/' + b.id, null, A)).j; // isolou, desabilitou jsilva e matou VPN no Dia 2
+  assert(ev2(repB, 3, 'LSASS').prevented && ev2(repB, 4, 'GPO').prevented, 'expulsão precoce evita o resto');
+  assert.equal((await call('GET', '/api/report', null, c.ck)).s, 404, 'relatório retido até liberar');
+  await call('POST', `/api/admin/users/${c.id}/report`, { released: true }, A);
+  const pr = await call('GET', '/api/report', null, c.ck); assert.equal(pr.s, 200); assert.equal(pr.j.score, null, 'nota oculta no relatório do jogador');
+  assert.equal((await call('GET', '/api/admin/report/' + c.id, null, c.ck)).s, 403);
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

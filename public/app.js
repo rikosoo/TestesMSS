@@ -134,14 +134,46 @@ function shell(content, side) {
 }
 const route = () => (location.hash || '#/').slice(1).split('/').filter(Boolean);
 
+// ------------------------------------------------------------ relatório final
+const ST = { ideal: ['ok', 'No ponto ideal'], 'late-ok': ['warn', 'A tempo, fora da janela ideal'], late: ['bad', 'Tarde demais'], missed: ['bad', 'Não feita'], bad: ['bad', 'Prejudicial'], neutral: ['mut', 'Neutra'] };
+function renderReport(r) {
+  const tl = h('table', { class: 'tl' }, h('tr', null, ['Dia', 'O que o atacante fez', 'O que a equipe fez'].map((x) => h('th', null, x))),
+    r.rows.map((row) => h('tr', null,
+      h('td', { class: 'dcol' }, h('b', null, 'Dia ' + row.day), h('div', { class: 'mut' }, row.date)),
+      h('td', null, row.events.map((e) => h('div', { class: 'ev' + (e.prevented ? ' prev' : '') + (e.kind === 'distracao' ? ' decoy' : '') },
+        h('span', { class: 'mut' }, e.time + ' '), e.kind === 'distracao' && h('span', { class: 'badge' }, 'distração'), ' ', e.text,
+        e.prevented && h('div', { class: 'ok' }, '✔ Evitado: ' + e.prevented.join('; ')), !e.prevented && e.kind !== 'distracao' && h('div', { class: 'bad small-t' }, '✖ Ocorreu')))),
+      h('td', null, row.actions.length ? row.actions.map((a) => h('div', { class: 'ev' }, '• ' + a.label + (a.target ? ` (${a.target})` : ''))) : h('span', { class: 'mut' }, 'Nenhuma ação registrada')))));
+  return h('div', { class: 'report' },
+    h('div', { class: 'card' }, h('h2', null, 'Relatório final · ' + r.team.username), h('div', { class: 'row' },
+      r.path && h('span', { class: 'badge ' + (r.path.final ? 'path-final' : 'path-prov') }, 'Caminho: ' + r.path.title + (r.path.final ? '' : ' (provisório)')), r.score != null && h('span', { class: 'badge' }, 'Nota: ' + r.score + '/100'),
+      h('span', { class: 'badge' }, r.stats.actions + ' ações'), h('span', { class: 'badge' }, `${r.stats.cluesOpened}/${r.stats.cluesTotal} pistas abertas`), h('span', { class: 'mut' }, fmt(r.generatedAt))),
+      r.path && h('p', null, r.path.summary), r.path && r.path.impact && h('p', { class: 'warn' }, r.path.impact)),
+    h('div', { class: 'card' }, h('h3', null, 'Linha do tempo: atacante e equipe'), h('p', { class: 'mut' }, 'Uma ação do Dia N tem efeito ao fim da rodada, então só impede o que acontece a partir do Dia N+1.'), tl),
+    h('div', { class: 'card' }, h('h3', null, 'Decisões da equipe'), r.assessments.length ? h('table', null, h('tr', null, ['Decisão', 'Avaliação', 'Por quê'].map((x) => h('th', null, x))),
+      r.assessments.map((a) => h('tr', null, h('td', null, a.label + (a.target ? ` (${a.target})` : '')), h('td', { class: ST[a.status][0] }, ST[a.status][1] + (a.day ? ` (Dia ${a.day})` : '') + (a.status === 'missed' && a.window ? ` · janela ideal até o Dia ${a.window}` : a.status === 'late-ok' ? ` · ideal até o Dia ${a.window}` : '')), h('td', { class: 'mut' }, a.why)))) : h('p', { class: 'mut' }, 'Nenhuma decisão para avaliar.')),
+    h('div', { class: 'card' }, h('h3', null, 'Pistas que levavam ao atacante real'), h('table', null, h('tr', null, ['Material', 'Situação', 'O que mostrava'].map((x) => h('th', null, x))),
+      r.clues.map((c) => h('tr', null, h('td', null, c.title), h('td', { class: c.state === 'aberto' ? 'ok' : c.state === 'não aberto' ? 'bad' : 'mut' }, c.state), h('td', { class: 'mut' }, c.why))))),
+    r.scoreDetail && h('div', { class: 'card' }, h('h3', null, 'Resposta final: pontuação por item'), h('table', null, r.scoreDetail.map((d) => h('tr', null, h('td', { class: d.ok ? 'ok' : d.points < 0 ? 'bad' : 'mut' }, d.ok ? '✔' : d.points < 0 ? '✖' : '–'), h('td', null, d.label), h('td', null, `${d.points}/${d.max}`))))),
+    h('div', { class: 'card' }, h('h3', null, 'Perguntas para discussão'), h('ol', null, r.discussion.map((q) => h('li', null, q)))));
+}
+let reportFor = null;
+async function adminReport() {
+  const r = await api('GET', '/api/admin/report/' + reportFor);
+  shell(h('div', null, h('div', { class: 'row noprint' }, h('button', { onclick: () => { reportFor = null; renderAdmin(); } }, '← Voltar'), h('button', { class: 'primary', onclick: () => window.print() }, 'Imprimir / salvar PDF')), renderReport(r)));
+}
+async function reportView() { return h('div', null, h('div', { class: 'row noprint' }, h('button', { class: 'primary', onclick: () => window.print() }, 'Imprimir / salvar PDF')), renderReport(await api('GET', '/api/report'))); }
+
 // ------------------------------------------------------------ jogador
 async function renderPlayer() {
+  me = await api('GET', '/api/me');
   const [view, arg] = route();
   const docs = await api('GET', '/api/docs');
   const days = [...new Set(docs.map((d) => d.day))].sort();
   const side = h('div', { class: 'nav' },
     h('a', { href: '#/', class: !view ? 'on' : '' }, 'Início'),
     h('a', { href: '#/req', class: view === 'req' ? 'on' : '' }, 'Solicitar evidência'),
+    me.reportReleased && h('a', { href: '#/report', class: view === 'report' ? 'on' : '' }, '📄 Relatório final'),
     h('a', { href: '#/actions', class: view === 'actions' ? 'on' : '' }, 'Ações de resposta'),
     h('a', { href: '#/notes', class: view === 'notes' ? 'on' : '' }, 'Caderno de anotações'),
     h('a', { href: '#/answer', class: view === 'answer' ? 'on' : '' }, 'Resposta final'),
@@ -151,6 +183,7 @@ async function renderPlayer() {
   else if (view === 'req') main = await requestsView();
   else if (view === 'notes') main = await notesView();
   else if (view === 'actions') main = await actionsView();
+  else if (view === 'report') main = await reportView().catch((e) => h('p', null, e.message));
   else if (view === 'answer') main = await answerView();
   else main = h('div', { class: 'card' }, h('h2', null, 'Bem-vindo(a) ao time de resposta'),
     h('p', null, `Você tem acesso até o Dia ${me.day}. Comece pelo "Dossiê do caso" e pelo "Catálogo de fontes de log". Há mais de uma atividade maliciosa no ambiente, e nem tudo o que chega é relevante.`),
@@ -239,7 +272,9 @@ function adminBranches() {
   const userCard = (u) => {
     const bs = u.branch; const selA = h('select', null, B.actions.map((a) => h('option', { value: a.id }, a.label))); const tgt = h('input', { placeholder: 'alvo (se houver)' });
     const dsel = h('select', null, [1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === Math.max(1, u.day) }, 'no Dia ' + d)));
-    return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, u.username), h('span', { class: 'mut' }, 'Dia ' + u.day), chip(bs.path)),
+    return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, u.username), h('span', { class: 'mut' }, 'Dia ' + u.day), chip(bs.path), h('span', { class: 'grow' }),
+      h('button', { class: 'small', onclick: () => { reportFor = u.id; renderAdmin(); } }, 'Abrir relatório'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: u.reportReleased, onchange: guard(async (e) => { await api('POST', `/api/admin/users/${u.id}/report`, { released: e.target.checked }); renderAdmin(); }) }), 'liberar ao jogador')),
       h('h4', null, 'Ações registradas'), bs.acts.length ? h('table', null, bs.acts.map((a) => h('tr', null, h('td', null, 'Dia ' + a.day), h('td', null, lab[a.action] || a.action), h('td', null, a.target || '—'), h('td', { class: 'mut' }, a.by === 'admin' ? 'registrada por você' : 'jogador'),
         h('td', null, h('button', { class: 'small danger', onclick: guard(async () => { await api('DELETE', '/api/admin/actions/' + a.id); renderAdmin(); }) }, 'Revogar'))))) : h('p', { class: 'mut' }, 'Nenhuma ação.'),
       h('div', { class: 'row' }, selA, tgt, dsel, h('button', { class: 'small', onclick: guard(async () => { await api('POST', `/api/admin/users/${u.id}/actions`, { action: selA.value, target: tgt.value, day: Number(dsel.value) }); renderAdmin(); }) }, 'Registrar em nome do usuário')),
@@ -263,6 +298,7 @@ function adminBranches() {
 // ------------------------------------------------------------ admin
 let adm = null; let selected = new Set(); let tab = 'users';
 async function renderAdmin() {
+  if (reportFor) return adminReport();
   adm = await api('GET', '/api/admin/state');
   const pend = adm.requests.filter((r) => r.status === 'pendente').length;
   const tabs = [['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['subs', 'Respostas'], ['key', 'Gabarito']];

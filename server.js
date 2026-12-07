@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { buildDocs, FORM } = require('./scenario');
 const { ACTIONS, GROUPS, RULES } = require('./scenario/branches');
+const TL = require('./scenario/timeline');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -169,7 +170,7 @@ route('POST', /^\/api\/actions$/, 'any', (req, res, body, m, ip, u) => {
   const a = addAction(u, body, 'player'); send(res, 200, { id: a.id, day: a.day });
 });
 
-const pubUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, day: u.day, active: u.active });
+const pubUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, day: u.day, active: u.active, reportReleased: !!u.reportReleased });
 
 route('POST', /^\/api\/login$/, null, (req, res, body, _m, ip) => {
   if (throttled(ip)) return send(res, 429, { error: 'Muitas tentativas. Aguarde alguns minutos.' });
@@ -313,6 +314,50 @@ route('PUT', /^\/api\/admin\/rules\/([\w-]+)$/, 'admin', (req, res, body, m) => 
   if (!validRule(body) || body.id !== m[1]) return send(res, 400, { error: 'Regra inválida: confira id, title, when (ações do catálogo), effect e applyFrom (1 a 5).' });
   db.rules[i] = body; save(); send(res, 200, {});
 });
+
+// ------------------------------------------------------------------ relatório final por equipe
+function firstMatch(acts, c) {
+  return acts.filter((a) => a.action === c.a && a.day <= (c.by ?? 99) && (!c.t || String(c.t).split('|').some((t) => norm(a.target).includes(norm(t))))).sort((a, b) => a.day - b.day || a.at - b.at)[0] || null;
+}
+function buildReport(u, forPlayer) {
+  const st = branchState(u); const acts = st.acts.slice().sort((a, b) => a.day - b.day || a.at - b.at);
+  const lab = Object.fromEntries(ACTIONS.map((a) => [a.id, a.label]));
+  const pathRule = st.path ? ruleById(st.path.id) : null;
+  const sub = db.submissions.filter((x) => x.userId === u.id).pop();
+  const rows = [1, 2, 3, 4, 5].map((day) => ({
+    day, date: TL.DAYS[day],
+    events: TL.EVENTS.filter((e) => e.day === day).map((e) => {
+      let via = null;
+      const clauses = (e.stop || []).filter((w) => whenMatch(acts, { all: (w.all || []).map((c) => ({ ...c, by: Math.min(c.by ?? 99, day - 1) })), any: (w.any || []).map((c) => ({ ...c, by: Math.min(c.by ?? 99, day - 1) })) }) && ((w.all || []).length || (w.any || []).length));
+      if (clauses.length) { const w = clauses[0]; via = [...(w.all || []), ...(w.any || [])].map((c) => firstMatch(acts, { ...c, by: Math.min(c.by ?? 99, day - 1) })).filter(Boolean).map((a) => `${lab[a.action]}${a.target ? ' (' + a.target + ')' : ''}, Dia ${a.day}`); }
+      if (!via && e.stopPaths && e.stopPaths.some((id) => { const r = ruleById(id); return r && whenMatch(acts, r.when); })) via = ['Contenção completa antes desta etapa'];
+      return { time: e.time, kind: e.kind, text: e.text, prevented: via };
+    }),
+    actions: acts.filter((a) => a.day === day).map((a) => ({ label: lab[a.action] || a.action, target: a.target })),
+  }));
+  const assessments = [];
+  for (const e of TL.ASSESS) {
+    const hit = firstMatch(acts, { a: e.a, t: e.t });
+    let status;
+    if (e.kind === 'bad') { if (!hit) continue; status = 'bad'; }
+    else if (e.kind === 'neutral') { if (!hit) continue; status = 'neutral'; }
+    else if (!hit) { if (!e.key) continue; status = 'missed'; }
+    else status = hit.day <= e.best ? 'ideal' : hit.day <= e.ok ? 'late-ok' : 'late';
+    assessments.push({ label: e.label, why: e.why, status, day: hit ? hit.day : null, window: e.best || null, target: hit ? hit.target : '' });
+  }
+  const clues = TL.CLUES.map((c) => { const d = db.docs.find((x) => x.id === c.id); return { id: c.id, title: d ? d.title : c.id, why: c.why, state: !d ? 'inexistente' : u.seen[c.id] ? 'aberto' : visible(u, d) ? 'não aberto' : 'não liberado' }; });
+  const out = {
+    team: { username: u.username, name: u.name, day: u.day }, generatedAt: Date.now(),
+    path: st.path ? { title: st.path.title, final: st.path.final, summary: pathRule && pathRule.summary, impact: pathRule && pathRule.impact } : null,
+    score: sub && (!forPlayer || sub.revealed) ? sub.score : null, scoreDetail: sub && (!forPlayer || sub.revealed) ? sub.detail : null,
+    rows, assessments, clues, discussion: (pathRule ? TL.QUESTIONS[pathRule.id] || [] : []).concat(TL.GENERIC_Q),
+    stats: { actions: acts.length, cluesOpened: clues.filter((c) => c.state === 'aberto').length, cluesTotal: clues.length },
+  };
+  return out;
+}
+route('GET', /^\/api\/report$/, 'any', (req, res, b, m, ip, u) => { if (!u.reportReleased) return send(res, 404, { error: 'O relatório ainda não foi liberado pelo facilitador.' }); send(res, 200, buildReport(u, true)); });
+route('GET', /^\/api\/admin\/report\/(\w+)$/, 'admin', (req, res, b, m) => { const u = db.users.find((x) => x.id === m[1] && x.role !== 'admin'); if (!u) return send(res, 404, { error: 'não encontrado' }); send(res, 200, buildReport(u, false)); });
+route('POST', /^\/api\/admin\/users\/(\w+)\/report$/, 'admin', (req, res, body, m) => { const u = db.users.find((x) => x.id === m[1]); if (!u) return send(res, 404, { error: 'não encontrado' }); u.reportReleased = !!body.released; save(); send(res, 200, {}); });
 function clampDay(v, min = 0) { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(5, n)) : min; }
 
 // ------------------------------------------------------------------ HTTP

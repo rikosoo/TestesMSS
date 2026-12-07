@@ -63,3 +63,10 @@ textarea.notes{min-height:55vh;font-family:var(--mono);font-size:13px}
 .badge.branch{color:#fbbf24;border-color:#6b5617}.badge.path-final{color:#4ade80;border-color:#166534}.badge.path-ready{color:#fbbf24;border-color:#6b5617}.badge.path-prov{color:var(--mut)}
 .cond{font-size:13px;color:var(--mut);margin:6px 0;line-height:1.6}.cond b{color:var(--txt)}.row.act{padding:6px 0;border-bottom:1px solid var(--line)}.row.act input{max-width:240px}
 h3{margin:18px 0 8px}h4{margin:14px 0 6px;color:var(--mut);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+
+table.tl td{padding:10px 8px}.tl .dcol{width:80px}.ev{margin:0 0 10px;line-height:1.45}.ev.prev{opacity:.85}.ev.decoy{color:var(--mut)}.small-t{font-size:12px}
+@media print{
+ :root{--bg:#fff;--panel:#fff;--panel2:#f3f4f6;--line:#cbd5e1;--txt:#111;--mut:#555;--acc:#0369a1;--ok:#166534;--warn:#92400e;--bad:#b91c1c}
+ body{background:#fff;color:#111;font-size:12px}.top,aside,.noprint,.tabs{display:none!important}.layout{display:block}main{padding:0}
+ .card{break-inside:avoid;border:1px solid #cbd5e1;background:#fff}tr{break-inside:avoid}.badge{border-color:#94a3b8}
+}
