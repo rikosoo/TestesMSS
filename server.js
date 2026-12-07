@@ -319,6 +319,16 @@ route('PUT', /^\/api\/admin\/rules\/([\w-]+)$/, 'admin', (req, res, body, m) => 
 function firstMatch(acts, c) {
   return acts.filter((a) => a.action === c.a && a.day <= (c.by ?? 99) && (!c.t || String(c.t).split('|').some((t) => norm(a.target).includes(norm(t))))).sort((a, b) => a.day - b.day || a.at - b.at)[0] || null;
 }
+function trailsOf(acts) {
+  const first = (conds) => acts.filter((a) => conds.some((c) => a.action === c.a && (!c.t || String(c.t).split('|').some((t) => norm(a.target).includes(norm(t)))))).sort((a, b) => a.day - b.day || a.at - b.at);
+  const mi = first(TL.TRAILS.miner), ra = first(TL.TRAILS.ransom);
+  const m = mi[0] || null, r = ra[0] || null;
+  let profile = 'none';
+  if (m && r) profile = (m.day < r.day || (m.day === r.day && m.at <= r.at)) ? 'miner-then-ransom' : 'ransom-first';
+  else if (r) profile = 'ransom-only'; else if (m) profile = 'miner-only';
+  const closed = acts.find((a) => a.action === 'close_incident') || null;
+  return { profile, ...TL.PROFILES[profile], minerDay: m ? m.day : null, ransomDay: r ? r.day : null, minerCount: mi.length, ransomCount: ra.length, delay: m && r ? r.day - m.day : null, closedDay: closed ? closed.day : null };
+}
 function buildReport(u, forPlayer) {
   const st = branchState(u); const acts = st.acts.slice().sort((a, b) => a.day - b.day || a.at - b.at);
   const lab = Object.fromEntries(ACTIONS.map((a) => [a.id, a.label]));
@@ -350,11 +360,33 @@ function buildReport(u, forPlayer) {
     team: { username: u.username, name: u.name, day: u.day }, generatedAt: Date.now(),
     path: st.path ? { title: st.path.title, final: st.path.final, summary: pathRule && pathRule.summary, impact: pathRule && pathRule.impact } : null,
     score: sub && (!forPlayer || sub.revealed) ? sub.score : null, scoreDetail: sub && (!forPlayer || sub.revealed) ? sub.detail : null,
-    rows, assessments, clues, discussion: (pathRule ? TL.QUESTIONS[pathRule.id] || [] : []).concat(TL.GENERIC_Q),
+    trails: trailsOf(acts), rows, assessments, clues, discussion: (pathRule ? TL.QUESTIONS[pathRule.id] || [] : []).concat(TL.GENERIC_Q),
     stats: { actions: acts.length, cluesOpened: clues.filter((c) => c.state === 'aberto').length, cluesTotal: clues.length },
   };
   return out;
 }
+
+route('GET', /^\/api\/admin\/class$/, 'admin', (req, res) => {
+  const players = db.users.filter((u) => u.role !== 'admin' && u.active);
+  const rows = players.map((u) => {
+    const st = branchState(u); const tr = trailsOf(st.acts); const sub = db.submissions.filter((x) => x.userId === u.id).pop();
+    const seen = TL.CLUES.filter((c) => u.seen[c.id]).map((c) => c.id);
+    return { id: u.id, username: u.username, day: u.day, path: st.path ? st.path.title : null, pathFinal: !!(st.path && st.path.final), score: sub ? sub.score : null, actions: st.acts.length, profile: tr.profile, profileLabel: tr.label, tone: tr.tone, minerDay: tr.minerDay, ransomDay: tr.ransomDay, delay: tr.delay, closedDay: tr.closedDay, cluesOpened: seen.length, seen,
+      bad: st.acts.filter((a) => TL.ASSESS.some((e) => e.kind === 'bad' && e.a === a.action && (!e.t || String(e.t).split('|').some((t) => norm(a.target).includes(norm(t)))))).length };
+  });
+  const n = rows.length; const pct = (k) => (n ? Math.round((100 * k) / n) : 0);
+  const count = (f) => rows.filter(f).length;
+  const group = (key, label) => Object.entries(rows.reduce((o, r) => { const k = r[key] || 'sem caminho'; o[k] = (o[k] || 0) + 1; return o; }, {})).map(([k, v]) => ({ key: k, label: label ? label(k) : k, n: v, pct: pct(v) })).sort((a, b) => b.n - a.n);
+  const rd = rows.filter((r) => r.ransomDay != null).map((r) => r.ransomDay); const sc = rows.filter((r) => r.score != null).map((r) => r.score);
+  const avg = (a) => (a.length ? Math.round((10 * a.reduce((x, y) => x + y, 0)) / a.length) / 10 : null);
+  send(res, 200, {
+    n, rows,
+    summary: { stoppedAtMiner: pct(count((r) => r.profile === 'miner-only')), wentStraight: pct(count((r) => r.profile === 'ransom-only' || r.profile === 'ransom-first')), continued: pct(count((r) => r.profile === 'miner-then-ransom')), noneAtAll: pct(count((r) => r.profile === 'none')), avgScore: avg(sc), avgRansomDay: avg(rd), closedEarly: count((r) => r.closedDay != null) },
+    profiles: group('profile', (k) => (TL.PROFILES[k] || {}).label || k), paths: group('path'),
+    windows: [2, 3, 4].map((d) => ({ day: d, n: count((r) => r.ransomDay != null && r.ransomDay <= d), pct: pct(count((r) => r.ransomDay != null && r.ransomDay <= d)) })),
+    clues: TL.CLUES.map((c) => { const k = count((r) => r.seen.includes(c.id)); const d = db.docs.find((x) => x.id === c.id); return { id: c.id, title: d ? d.title : c.id, why: c.why, n: k, pct: pct(k) }; }),
+  });
+});
 route('GET', /^\/api\/report$/, 'any', (req, res, b, m, ip, u) => { if (!u.reportReleased) return send(res, 404, { error: 'O relatório ainda não foi liberado pelo facilitador.' }); send(res, 200, buildReport(u, true)); });
 route('GET', /^\/api\/admin\/report\/(\w+)$/, 'admin', (req, res, b, m) => { const u = db.users.find((x) => x.id === m[1] && x.role !== 'admin'); if (!u) return send(res, 404, { error: 'não encontrado' }); send(res, 200, buildReport(u, false)); });
 route('POST', /^\/api\/admin\/users\/(\w+)\/report$/, 'admin', (req, res, body, m) => { const u = db.users.find((x) => x.id === m[1]); if (!u) return send(res, 404, { error: 'não encontrado' }); u.reportReleased = !!body.released; save(); send(res, 200, {}); });

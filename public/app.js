@@ -149,6 +149,14 @@ function renderReport(r) {
       r.path && h('span', { class: 'badge ' + (r.path.final ? 'path-final' : 'path-prov') }, 'Caminho: ' + r.path.title + (r.path.final ? '' : ' (provisório)')), r.score != null && h('span', { class: 'badge' }, 'Nota: ' + r.score + '/100'),
       h('span', { class: 'badge' }, r.stats.actions + ' ações'), h('span', { class: 'badge' }, `${r.stats.cluesOpened}/${r.stats.cluesTotal} pistas abertas`), h('span', { class: 'mut' }, fmt(r.generatedAt))),
       r.path && h('p', null, r.path.summary), r.path && r.path.impact && h('p', { class: 'warn' }, r.path.impact)),
+    r.trails && h('div', { class: 'card' }, h('h3', null, 'Duas trilhas: minerador e ransomware'),
+      h('div', { class: 'row' }, h('span', { class: 'badge ' + (r.trails.tone === 'ok' ? 'path-final' : r.trails.tone === 'warn' ? 'path-ready' : 'core') }, r.trails.label)),
+      h('p', null, r.trails.text),
+      h('table', null, h('tr', null, ['Trilha', 'Primeira ação', 'Ações'].map((x) => h('th', null, x))),
+        h('tr', null, h('td', null, h('b', null, '1. Minerador'), h('div', { class: 'mut' }, 'jenkins-ci01 · alerta barulhento')), h('td', null, r.trails.minerDay ? 'Dia ' + r.trails.minerDay : 'nunca'), h('td', null, r.trails.minerCount)),
+        h('tr', null, h('td', null, h('b', null, '2. Ransomware'), h('div', { class: 'mut' }, 'wks-log-0231 · sinais discretos')), h('td', null, r.trails.ransomDay ? 'Dia ' + r.trails.ransomDay : 'nunca'), h('td', null, r.trails.ransomCount))),
+      r.trails.delay != null && h('p', { class: 'mut' }, r.trails.delay > 0 ? `Levou ${r.trails.delay} dia(s) entre tratar o minerador e agir contra o ransomware.` : r.trails.delay === 0 ? 'Agiu nas duas trilhas no mesmo dia.' : `Agiu contra o ransomware ${-r.trails.delay} dia(s) antes de tratar o minerador.`),
+      r.trails.closedDay != null && h('p', { class: 'bad' }, `Encerrou o incidente no Dia ${r.trails.closedDay}.`)),
     h('div', { class: 'card' }, h('h3', null, 'Linha do tempo: atacante e equipe'), h('p', { class: 'mut' }, 'Uma ação do Dia N tem efeito ao fim da rodada, então só impede o que acontece a partir do Dia N+1.'), tl),
     h('div', { class: 'card' }, h('h3', null, 'Decisões da equipe'), r.assessments.length ? h('table', null, h('tr', null, ['Decisão', 'Avaliação', 'Por quê'].map((x) => h('th', null, x))),
       r.assessments.map((a) => h('tr', null, h('td', null, a.label + (a.target ? ` (${a.target})` : '')), h('td', { class: ST[a.status][0] }, ST[a.status][1] + (a.day ? ` (Dia ${a.day})` : '') + (a.status === 'missed' && a.window ? ` · janela ideal até o Dia ${a.window}` : a.status === 'late-ok' ? ` · ideal até o Dia ${a.window}` : '')), h('td', { class: 'mut' }, a.why)))) : h('p', { class: 'mut' }, 'Nenhuma decisão para avaliar.')),
@@ -238,6 +246,41 @@ async function answerView() {
     }) }, 'Enviar resposta')));
 }
 
+// ------------------------------------------------------------ admin: relatório da turma
+let classData = null;
+function adminClass() {
+  const box = h('div', null, h('p', { class: 'mut' }, 'Carregando…'));
+  api('GET', '/api/admin/class').then((d) => { classData = d; box.replaceChildren(classView(d)); }).catch(() => {});
+  return box;
+}
+function barRow(label, pct, n, tone) {
+  const bar = h('div', { class: 'bar' }); const fill = h('div', { class: 'fill ' + (tone || '') }); fill.style.width = Math.max(pct, pct ? 2 : 0) + '%'; bar.append(fill);
+  return h('div', { class: 'brow' }, h('div', { class: 'blabel' }, label), bar, h('div', { class: 'bval' }, `${pct}% (${n})`));
+}
+function classView(d) {
+  if (!d.n) return h('p', { class: 'mut' }, 'Sem equipes ativas.');
+  const sm = d.summary; const stat = (k, v, tone) => h('div', { class: 'stat' }, h('div', { class: 'sv ' + (tone || '') }, v), h('div', { class: 'mut' }, k));
+  const toneOf = { 'miner-only': 'bad', none: 'bad', 'miner-then-ransom': 'warn', 'ransom-first': 'ok', 'ransom-only': 'ok' };
+  const csv = () => {
+    const head = ['equipe', 'dia', 'perfil', 'dia_1a_acao_minerador', 'dia_1a_acao_ransomware', 'dias_entre_as_trilhas', 'caminho', 'nota', 'acoes', 'acoes_prejudiciais', 'pistas_abertas'];
+    const q = (x) => '"' + String(x ?? '').replace(/"/g, '""') + '"';
+    const lines = [head.join(',')].concat(d.rows.map((r) => [r.username, r.day, r.profileLabel, r.minerDay, r.ransomDay, r.delay, r.path, r.score, r.actions, r.bad, r.cluesOpened].map(q).join(',')));
+    const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' })), download: 'turma-atlantica.csv' }); document.body.append(a); a.click(); a.remove();
+  };
+  return h('div', { class: 'report' },
+    h('div', { class: 'row noprint' }, h('button', { class: 'primary', onclick: () => window.print() }, 'Imprimir / salvar PDF'), h('button', { onclick: csv }, 'Exportar CSV'), h('button', { onclick: () => renderAdmin() }, 'Atualizar')),
+    h('div', { class: 'card' }, h('h2', null, 'Turma: parou no minerador ou continuou?'), h('p', { class: 'mut' }, `${d.n} equipe(s) ativas. O exercício tem duas trilhas: o minerador (alerta barulhento) e o ransomware (sinais discretos). Esta visão mostra o que cada equipe fez diante delas.`),
+      h('div', { class: 'stats' }, stat('pararam no minerador', sm.stoppedAtMiner + '%', sm.stoppedAtMiner ? 'bad' : 'ok'), stat('foram à ameaça real (sem parar no minerador)', sm.wentStraight + '%', 'ok'), stat('trataram o minerador e continuaram', sm.continued + '%', 'warn'), stat('sem contenção', sm.noneAtAll + '%', sm.noneAtAll ? 'bad' : ''),
+        stat('nota média', sm.avgScore ?? '—'), stat('dia médio da 1ª ação contra o ransomware', sm.avgRansomDay ?? '—'), stat('encerraram o incidente', sm.closedEarly, sm.closedEarly ? 'bad' : ''))),
+    h('div', { class: 'card' }, h('h3', null, 'Perfil de decisão'), d.profiles.map((p) => barRow(p.label, p.pct, p.n, toneOf[p.key]))),
+    h('div', { class: 'card' }, h('h3', null, 'Caminho final'), d.paths.map((p) => barRow(p.label, p.pct, p.n))),
+    h('div', { class: 'card' }, h('h3', null, 'Quando agiram contra o ransomware'), h('p', { class: 'mut' }, 'Quantas equipes já tinham feito pelo menos uma ação contra a ameaça real até cada dia (até o Dia 2 ainda dá para impedir o roubo de credenciais).'), d.windows.map((w) => barRow('até o Dia ' + w.day, w.pct, w.n, w.day <= 2 ? 'ok' : ''))),
+    h('div', { class: 'card' }, h('h3', null, 'Pistas abertas pela turma'), h('p', { class: 'mut' }, 'Percentual de equipes que abriu cada material que apontava para o atacante real. Zero indica algo que ninguém viu.'), d.clues.map((c) => h('div', null, barRow(c.title, c.pct, c.n, c.n ? '' : 'bad'), h('div', { class: 'mut small-t cw' }, c.why)))),
+    h('div', { class: 'card' }, h('h3', null, 'Por equipe'), h('table', null, h('tr', null, ['Equipe', 'Perfil', '1ª ação minerador', '1ª ação ransomware', 'Caminho', 'Nota', 'Pistas', ''].map((x) => h('th', null, x))),
+      d.rows.map((r) => h('tr', null, h('td', null, h('b', null, r.username)), h('td', { class: r.tone }, r.profileLabel), h('td', null, r.minerDay ? 'Dia ' + r.minerDay : '—'), h('td', null, r.ransomDay ? 'Dia ' + r.ransomDay : '—'), h('td', null, (r.path || '—') + (r.pathFinal ? '' : ' (prov.)')), h('td', null, r.score ?? '—'), h('td', null, r.cluesOpened + '/' + d.clues.length),
+        h('td', { class: 'noprint' }, h('button', { class: 'small', onclick: () => { reportFor = r.id; renderAdmin(); } }, 'Relatório')))))));
+}
+
 // ------------------------------------------------------------ admin: ramificações
 function adminBranches() {
   const B = adm.branches; const lab = Object.fromEntries(B.actions.map((a) => [a.id, a.label]));
@@ -301,8 +344,8 @@ async function renderAdmin() {
   if (reportFor) return adminReport();
   adm = await api('GET', '/api/admin/state');
   const pend = adm.requests.filter((r) => r.status === 'pendente').length;
-  const tabs = [['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['subs', 'Respostas'], ['key', 'Gabarito']];
-  const views = { branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
+  const tabs = [['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
+  const views = { class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
   shell(h('div', null, h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#', class: tab === k ? 'on' : '', onclick: (e) => { e.preventDefault(); tab = k; renderAdmin(); } }, l))), views[tab]()));
 }
 const dayOptions = (cur) => [0, 1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === cur }, d === 0 ? 'Nenhum' : 'Dia ' + d));

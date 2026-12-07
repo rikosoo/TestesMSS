@@ -97,5 +97,17 @@ const ev2 = (rep, day, t) => rep.rows.find((r) => r.day === day).events.find((x)
   await call('POST', `/api/admin/users/${c.id}/report`, { released: true }, A);
   const pr = await call('GET', '/api/report', null, c.ck); assert.equal(pr.s, 200); assert.equal(pr.j.score, null, 'nota oculta no relatório do jogador');
   assert.equal((await call('GET', '/api/admin/report/' + c.id, null, c.ck)).s, 403);
+  // ---- duas trilhas e relatório da turma
+  const cl = (await call('GET', '/api/admin/class', null, A)).j; const prof = (name) => cl.rows.find((r) => r.username === name).profile;
+  assert.equal(prof('aluno4'), 'none', 'só close_incident não conta como trilha');
+  assert.equal(prof('aluno3'), 'ransom-only'); assert.equal(prof('aluno2'), 'ransom-only');
+  const f = await mk('aluno6', 3); await act(f.id, 'remediate_vuln', 'jenkins-ci01', 1);
+  const g = await mk('aluno7', 3); await act(g.id, 'isolate_host', 'jenkins-ci01', 1); await act(g.id, 'isolate_host', 'wks-log-0231', 3);
+  const h2 = await mk('aluno8', 3); await act(h2.id, 'isolate_host', 'wks-log-0231', 2); await act(h2.id, 'remediate_vuln', 'jenkins', 3);
+  const cl2 = (await call('GET', '/api/admin/class', null, A)).j; const p2 = (name) => cl2.rows.find((r) => r.username === name);
+  assert.equal(p2('aluno6').profile, 'miner-only'); assert.equal(p2('aluno7').profile, 'miner-then-ransom'); assert.equal(p2('aluno7').delay, 2); assert.equal(p2('aluno8').profile, 'ransom-first');
+  assert(cl2.summary.stoppedAtMiner > 0 && cl2.clues.length === 10 && cl2.windows.length === 3);
+  assert.equal((await call('GET', '/api/admin/class', null, f.ck)).s, 403);
+  assert.equal((await call('GET', '/api/admin/report/' + g.id, null, A)).j.trails.profile, 'miner-then-ransom');
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

@@ -82,4 +82,18 @@ const QUESTIONS = {
   'path-no-containment': ['Quais foram os principais obstáculos para agir: falta de pistas, de decisão ou de autorização?', 'Que decisões simples (isolar uma estação, encerrar sessões) teriam mudado o resultado?', 'Como o plano de resposta deveria prever autorização rápida de contenção em período de pico?'],
 };
 
-module.exports = { DAYS, EVENTS, ASSESS, CLUES, GENERIC_Q, QUESTIONS };
+// As duas trilhas do cenário: o minerador (distração barulhenta) e o afiliado de ransomware (ameaça real).
+const TRAILS = {
+  miner: [{ a: 'isolate_host', t: 'jenkins' }, { a: 'remediate_vuln', t: 'jenkins|log4j' }, { a: 'block_ip', t: '192.0.2.88|192.0.2.60' }],
+  ransom: [{ a: 'isolate_host', t: PIVOT }, { a: 'disable_account', t: 'jsilva|rcosta|svc_backup' }, { a: 'kill_vpn_sessions' }, { a: 'remove_remote_tool', t: 'anydesk|0231' },
+    { a: 'remove_gpo' }, { a: 'block_ip', t: '198.51.100.77|198.51.100.200|192.0.2.45' }, { a: 'protect_backups' }, { a: 'reset_krbtgt' }, { a: 'patch_netscaler' }, { a: 'enable_edr_prevention' }],
+};
+const PROFILES = {
+  'miner-only': { label: 'Parou no minerador', tone: 'bad', text: 'Tratou o minerador e não agiu contra o ransomware. É o padrão que o exercício quer revelar: o alerta mais barulhento foi tratado como o incidente inteiro.' },
+  'miner-then-ransom': { label: 'Tratou o minerador e continuou', tone: 'warn', text: 'Resolveu o minerador primeiro e depois seguiu para a ameaça real. Bom instinto de não encerrar o caso, mas o minerador custou tempo.' },
+  'ransom-first': { label: 'Foi à ameaça real primeiro', tone: 'ok', text: 'Agiu contra o ransomware antes de tratar o minerador (ou sem tratá-lo). Separou o ruído do sinal.' },
+  'ransom-only': { label: 'Foi direto ao ransomware', tone: 'ok', text: 'Ignorou o minerador e foi direto à ameaça real. Cuidado: o minerador continua ativo e precisa ser erradicado depois.' },
+  none: { label: 'Nenhuma contenção', tone: 'bad', text: 'Não agiu contra nenhuma das duas trilhas.' },
+};
+
+module.exports = { DAYS, EVENTS, ASSESS, CLUES, GENERIC_Q, QUESTIONS, TRAILS, PROFILES };

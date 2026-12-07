@@ -48,6 +48,21 @@ Na aba Ramificações, cada equipe tem **Abrir relatório**. Ele mostra:
 
 O botão **Imprimir / salvar PDF** usa o próprio navegador (o layout de impressão é claro e sem menus). Marque **liberar ao jogador** para a equipe ver o próprio relatório (a nota só aparece se você a tiver liberado antes). Os dados da linha do tempo e das avaliações ficam em `scenario/timeline.js`.
 
+## As duas trilhas e o relatório da turma
+O cenário tem duas trilhas paralelas: o **minerador** (`jenkins-ci01`, alerta alto e barulhento) e o **ransomware** (`wks-log-0231`, sinais discretos, com detonação em 07/11 03:00). O sistema classifica cada equipe pelo que ela fez diante das duas:
+
+| Perfil | Significado |
+|---|---|
+| Parou no minerador | Tratou o minerador e nunca agiu contra o ransomware |
+| Tratou o minerador e continuou | Resolveu o minerador primeiro e depois foi à ameaça real (mostra quantos dias levou) |
+| Foi à ameaça real primeiro | Agiu contra o ransomware antes de tratar o minerador |
+| Foi direto ao ransomware | Ignorou o minerador |
+| Nenhuma contenção | Não agiu em nenhuma trilha |
+
+- **Relatório individual:** ganhou o bloco *Duas trilhas*, com o perfil, o dia da primeira ação em cada trilha e o intervalo entre elas.
+- **Aba Turma:** % que parou no minerador, que foi direto ao ransomware, que continuou, nota média, dia médio da primeira ação contra o ransomware, quantas equipes agiram até o Dia 2/3/4, quais pistas a turma abriu (e quais ninguém viu) e uma tabela por equipe. Exporta CSV e imprime em PDF.
+- As ações que contam para cada trilha estão em `scenario/timeline.js` (`TRAILS`).
+
 ## Painel do facilitador
 - **Usuários:** cria contas, define o dia liberado, seleciona vários e aplica em lote (dia ou liberar/bloquear um documento específico).
 - **Documentos:** vê, edita, cria e apaga. Cada documento tem um rótulo só seu (núcleo, pista do minerador, pista do ransomware, ruído...). Marque "somente admin" para nunca aparecer pelo dia.
