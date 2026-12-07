@@ -40,5 +40,16 @@ async function call(method, url, body, cookie) {
   s = (await call('GET', '/api/submission', null, P)).j; assert.equal(s.score, 100);
   await call('POST', '/api/submission', { actorIp: '192.0.2.88', minerHost: 'jenkins-ci01', containment: ['only_miner', 'shutdown_all'] }, P);
   assert((await call('GET', '/api/admin/state', null, A)).j.submissions[0].score <= 5, 'resposta do minerador pontua mal');
+  // imagens, social, notas, healthz
+  const png = await fetch(base + '/api/docs/d3-shot-falcon-tree/image', { headers: { Cookie: P } }); assert.equal(png.status, 200); assert.match(png.headers.get('content-type'), /svg/);
+  const svg = await png.text(); assert(svg.startsWith('<svg') && !/<script/i.test(svg), 'SVG sem script');
+  assert.equal((await fetch(base + '/api/docs/d3-shot-falcon-tree/image')).status, 401, 'imagem exige login');
+  await call('POST', '/api/admin/bulk', { userIds: [uid], day: 1 }, A);
+  assert.equal((await fetch(base + '/api/docs/d3-shot-falcon-tree/image', { headers: { Cookie: P } })).status, 404, 'imagem respeita o dia');
+  assert((await call('GET', '/api/docs/d1-tw-setor', null, P)).j.body.includes('@cti_lucasprado'));
+  await call('PUT', '/api/notes', { notes: 'IOC: 198.51.100.77' }, P); assert.equal((await call('GET', '/api/notes', null, P)).j.notes, 'IOC: 198.51.100.77');
+  assert.equal((await fetch(base + '/healthz')).status, 200);
+  // apagar documento do seed não o recria no restart (sync)
+  await call('DELETE', '/api/admin/docs/d1-nessus-schedule', null, A);
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

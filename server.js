@@ -31,11 +31,17 @@ function checkPw(pw, stored) {
   const a = crypto.scryptSync(String(pw), Buffer.from(s, 'hex'), 64);
   return crypto.timingSafeEqual(a, Buffer.from(h, 'hex'));
 }
+// Adiciona ao banco os documentos novos do cenário, sem sobrescrever edições nem recriar o que o admin apagou.
+function syncSeed() {
+  db.deleted = db.deleted || []; let n = 0;
+  for (const d of buildDocs()) if (!db.docs.some((x) => x.id === d.id) && !db.deleted.includes(d.id)) { db.docs.push(d); n++; }
+  if (n) { save(); console.log(`  ${n} documento(s) novo(s) do cenário adicionados.`); }
+}
 function load() {
-  if (fs.existsSync(DB_FILE)) { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); return; }
+  if (fs.existsSync(DB_FILE)) { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); syncSeed(); return; }
   const pw = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
-  db = { secret: crypto.randomBytes(32).toString('hex'), users: [], docs: buildDocs(), requests: [], submissions: [] };
-  db.users.push({ id: uid(), username: 'admin', name: 'Facilitador', role: 'admin', pw: hashPw(pw), day: 5, overrides: {}, seen: {}, active: true, ver: 1 });
+  db = { secret: crypto.randomBytes(32).toString('hex'), users: [], docs: buildDocs(), requests: [], submissions: [], deleted: [] };
+  db.users.push({ id: uid(), username: 'admin', name: 'Facilitador', role: 'admin', pw: hashPw(pw), day: 5, overrides: {}, seen: {}, notes: '', active: true, ver: 1 });
   save();
   console.log(`\n  Usuário admin criado.\n  login: admin\n  senha: ${pw}\n  (defina ADMIN_PASSWORD para escolher a senha antes do primeiro start)\n`);
 }
@@ -115,6 +121,16 @@ route('GET', /^\/api\/docs\/([\w-]+)$/, 'any', (req, res, b, m, ip, u) => {
   send(res, 200, { ...meta(d), body: d.body });
 });
 
+// Imagens (SVG): servidas com Content-Type próprio, sem scripts (CSP) e só para quem pode ver o documento.
+route('GET', /^\/api\/docs\/([\w-]+)\/image$/, 'any', (req, res, b, m, ip, u) => {
+  const d = db.docs.find((x) => x.id === m[1]);
+  if (!d || d.type !== 'image' || (u.role !== 'admin' && !visible(u, d))) return send(res, 404, { error: 'Imagem não encontrada.' });
+  if (!u.seen[d.id]) { u.seen[d.id] = Date.now(); save(); }
+  res.writeHead(200, { ...SEC, 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
+  res.end(d.body);
+});
+route('GET', /^\/api\/notes$/, 'any', (req, res, b, m, ip, u) => send(res, 200, { notes: u.notes || '' }));
+route('PUT', /^\/api\/notes$/, 'any', (req, res, body, m, ip, u) => { u.notes = String(body.notes || '').slice(0, 30000); save(); send(res, 200, {}); });
 route('GET', /^\/api\/requests$/, 'any', (req, res, b, m, ip, u) => send(res, 200, db.requests.filter((r) => r.userId === u.id).reverse()));
 route('POST', /^\/api\/requests$/, 'any', (req, res, body, m, ip, u) => {
   const text = String(body.text || '').trim().slice(0, 1000);
@@ -155,7 +171,7 @@ route('POST', /^\/api\/admin\/users$/, 'admin', (req, res, body) => {
   if (db.users.some((u) => u.username === username)) return send(res, 400, { error: 'Usuário já existe.' });
   const pw = String(body.password || '') || crypto.randomBytes(7).toString('base64url');
   if (pw.length < 8) return send(res, 400, { error: 'Senha com pelo menos 8 caracteres.' });
-  const u = { id: uid(), username, name: String(body.name || username).slice(0, 80), role: 'player', pw: hashPw(pw), day: clampDay(body.day ?? 1), overrides: {}, seen: {}, active: true, ver: 1 };
+  const u = { id: uid(), username, name: String(body.name || username).slice(0, 80), role: 'player', pw: hashPw(pw), day: clampDay(body.day ?? 1), overrides: {}, seen: {}, notes: '', active: true, ver: 1 };
   db.users.push(u); save(); send(res, 200, { ...pubUser(u), password: pw });
 });
 route('PATCH', /^\/api\/admin\/users\/(\w+)$/, 'admin', (req, res, body, m, ip, me) => {
@@ -187,14 +203,14 @@ route('POST', /^\/api\/admin\/bulk$/, 'admin', (req, res, body) => {
 route('POST', /^\/api\/admin\/docs$/, 'admin', (req, res, body) => {
   const id = String(body.id || '').toLowerCase();
   if (!/^[\w-]{3,60}$/.test(id)) return send(res, 400, { error: 'ID: 3 a 60 caracteres (letras, números, hífen).' });
-  const type = ['news', 'evidence', 'memo'].includes(body.type) ? body.type : 'memo';
+  const type = ['news', 'evidence', 'memo', 'social', 'image'].includes(body.type) ? body.type : 'memo';
   const cur = db.docs.find((d) => d.id === id);
   const d = { id, day: clampDay(body.day ?? 1, 1), type, source: String(body.source || '').slice(0, 120), title: String(body.title || id).slice(0, 200), tag: String(body.tag || 'context').slice(0, 20), adminOnly: !!body.adminOnly, body: String(body.body || '').slice(0, 500000) };
   if (cur) Object.assign(cur, d); else db.docs.push(d);
   save(); send(res, 200, meta(d));
 });
 route('DELETE', /^\/api\/admin\/docs\/([\w-]+)$/, 'admin', (req, res, b, m) => {
-  db.docs = db.docs.filter((d) => d.id !== m[1]); db.users.forEach((u) => delete u.overrides[m[1]]); save(); send(res, 200, {});
+  db.docs = db.docs.filter((d) => d.id !== m[1]); (db.deleted = db.deleted || []).push(m[1]); db.users.forEach((u) => delete u.overrides[m[1]]); save(); send(res, 200, {});
 });
 route('POST', /^\/api\/admin\/requests\/(\w+)$/, 'admin', (req, res, body, m) => {
   const r = db.requests.find((x) => x.id === m[1]); if (!r) return send(res, 404, { error: 'não encontrado' });
@@ -240,6 +256,7 @@ function readBody(req) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
     for (const [k, v] of Object.entries(SEC)) res.setHeader(k, v);
     const r = routes.find((x) => x.method === req.method && x.re.test(url.pathname));
@@ -264,4 +281,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 load();
-server.listen(PORT, () => console.log(`Servidor em http://localhost:${PORT}`));
+server.listen(PORT, process.env.HOST || '0.0.0.0', () => console.log(`Servidor em http://localhost:${PORT}`));

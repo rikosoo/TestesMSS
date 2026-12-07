@@ -9,7 +9,25 @@ ADMIN_PASSWORD='troque-esta-senha' npm start   # http://localhost:3000
 npm test                                        # teste de fumaça
 ```
 
+## Deploy com Docker
+
+```bash
+echo 'ADMIN_PASSWORD=troque-esta-senha' > .env
+docker compose up -d --build
+```
+
+Porta 3000 só em localhost; coloque Caddy/Nginx/Traefik com HTTPS na frente e repasse `X-Forwarded-Proto`. Os dados ficam no volume `caso-data`. `GET /healthz` serve para monitoramento. Ao atualizar o código, os documentos **novos** do cenário são adicionados ao banco existente sem sobrescrever o que você editou nem recriar o que apagou.
+
 Sem `ADMIN_PASSWORD`, uma senha aleatória é impressa no primeiro start. Os dados ficam em `data/db.json` (criado no primeiro start; apague para reiniciar o cenário). Use HTTPS na frente (proxy reverso) se for expor na internet.
+
+## Tipos de documento
+- **Evidência:** logs em texto (Splunk, QRadar em tabela/LEEF/CEF, Falcon em CSV e JSON bruto) com filtro por linha.
+- **Notícia / comunicado:** texto formatado.
+- **Redes sociais:** timelines em formato de tweets (pesquisadores, imprensa, clientes, ruído e boatos).
+- **Captura de tela:** prints simulados em SVG (console de detecções, árvore de processos, página do host com *Network Contain*, offenses, buscas do Splunk). Sem logotipos reais.
+- Pistas falsas: janela do MSP, teste de intrusão autorizado, ex-colaborador, IOC errado circulando, scan do Nessus, SCCM, alarmismo.
+
+Jogadores também têm um **caderno de anotações** privado.
 
 ## Painel do facilitador
 - **Usuários:** cria contas, define o dia liberado, seleciona vários e aplica em lote (dia ou liberar/bloquear um documento específico).

@@ -1,0 +1,15 @@
+# Uso: crie um arquivo .env com ADMIN_PASSWORD=... e rode: docker compose up -d --build
+# Para HTTPS, ponha um proxy reverso na frente (Caddy/Nginx/Traefik) apontando para a porta 3000
+# e envie o cabeçalho X-Forwarded-Proto: https (assim o cookie de sessão sai com Secure).
+services:
+  caso:
+    build: .
+    restart: unless-stopped
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD no .env}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - caso-data:/app/data
+volumes:
+  caso-data:

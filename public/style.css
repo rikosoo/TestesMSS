@@ -52,3 +52,11 @@ mark{background:#6b5617;color:#fff;border-radius:2px}
 @media(max-width:800px){.layout{grid-template-columns:1fr}aside{max-height:none;border-right:0;border-bottom:1px solid var(--line)}}
 .row input:not([type=checkbox]),.row select{width:auto;min-width:140px}.row input.grow,.row .grow input,.row .grow select{width:100%}.row textarea{width:100%}
 .big{width:100%}
+
+.badge.social{color:#7dd3fc;border-color:#1e5b7a}.badge.image{color:#f0abfc;border-color:#6b2a7a}
+.tweets{max-width:640px}
+.tweet{display:flex;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:10px}
+.av{flex:none;width:42px;height:42px;border-radius:50%;background:#243251;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--acc)}
+.tb{min-width:0}.tt{margin:4px 0;word-wrap:break-word}.tf{font-size:13px}
+.shotbox{overflow:auto;border:1px solid var(--line);border-radius:8px;background:#0b101b}.shot{display:block;max-width:100%;height:auto}
+textarea.notes{min-height:55vh;font-family:var(--mono);font-size:13px}

@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { docs: logDocs } = require('./logs');
+const { docs: shotDocs } = require('./shots');
 
 function parseMd(file) {
   const src = fs.readFileSync(file, 'utf8');
@@ -16,7 +17,7 @@ function buildDocs() {
   const dir = path.join(__dirname, 'docs');
   const md = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => parseMd(path.join(dir, f)));
   const ev = logDocs.map((d) => ({ id: d.id, day: d.day, type: 'evidence', source: d.source, title: d.title, tag: d.tag, adminOnly: false, body: d.build() }));
-  return md.concat(ev).sort((a, b) => a.day - b.day || a.id.localeCompare(b.id));
+  return md.concat(ev, shotDocs).sort((a, b) => a.day - b.day || a.id.localeCompare(b.id));
 }
 
 // Gabarito e formulário da resposta final

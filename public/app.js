@@ -26,7 +26,7 @@ async function api(method, url, body) {
   return j;
 }
 const fmt = (t) => new Date(t).toLocaleString('pt-BR');
-const TYPE = { evidence: 'Evidência', news: 'Notícia', memo: 'Comunicado' };
+const TYPE = { evidence: 'Evidência', news: 'Notícia', memo: 'Comunicado', social: 'Redes sociais', image: 'Captura de tela' };
 const TAGS = { core: 'núcleo', 'clue-a': 'pista minerador', 'clue-b': 'pista ransomware', noise: 'ruído', context: 'contexto', outcome: 'desfecho', adminonly: 'só admin' };
 function modal(title, content, wide) {
   const close = () => { $modal.textContent = ''; };
@@ -95,7 +95,19 @@ function renderLog(body) {
   inp.addEventListener('input', apply); only.addEventListener('change', apply); apply();
   return h('div', null, h('div', { class: 'toolbar' }, inp, h('label', { class: 'chk' }, only, 'só linhas que casam'), count), box);
 }
+function renderSocial(body) {
+  const box = h('div', { class: 'tweets' });
+  body.trim().split(/\n\n(?=@)/).forEach((blk) => {
+    const [head, ...rest] = blk.split('\n'); const [handle, name, when, likes, rts] = head.split('|').map((x) => x.trim());
+    box.append(h('div', { class: 'tweet' }, h('div', { class: 'av' }, (name || '?').replace(/[^A-Za-zÀ-ú]/g, '').slice(0, 1).toUpperCase()),
+      h('div', { class: 'tb' }, h('div', null, h('b', null, name), ' ', h('span', { class: 'mut' }, `${handle} · ${when}`)), h('div', { class: 'tt' }, inline(rest.join(' '))), h('div', { class: 'mut tf' }, `♥ ${likes}   ↻ ${rts}`))));
+  });
+  return box;
+}
 function docView(d) {
+  if (d.type === 'image') return h('div', null, h('div', { class: 'row' }, h('span', { class: 'badge image' }, TYPE.image), h('span', { class: 'badge' }, 'Dia ' + d.day), h('span', { class: 'mut' }, d.source)), h('h2', null, d.title),
+    h('div', { class: 'shotbox' }, h('img', { class: 'shot', src: '/api/docs/' + d.id + '/image', alt: d.title })), h('p', { class: 'mut' }, 'Clique com o botão direito para abrir a imagem em outra aba e ampliar.'));
+  if (d.type === 'social') return h('div', null, h('div', { class: 'row' }, h('span', { class: 'badge social' }, TYPE.social), h('span', { class: 'badge' }, 'Dia ' + d.day), h('span', { class: 'mut' }, d.source)), h('h2', null, d.title), renderSocial(d.body));
   return h('div', null,
     h('div', { class: 'row' }, h('span', { class: 'badge ' + d.type }, TYPE[d.type] || d.type), h('span', { class: 'badge' }, 'Dia ' + d.day), h('span', { class: 'mut' }, d.source)),
     d.type === 'evidence' && h('h2', null, d.title),
@@ -130,11 +142,13 @@ async function renderPlayer() {
   const side = h('div', { class: 'nav' },
     h('a', { href: '#/', class: !view ? 'on' : '' }, 'Início'),
     h('a', { href: '#/req', class: view === 'req' ? 'on' : '' }, 'Solicitar evidência'),
+    h('a', { href: '#/notes', class: view === 'notes' ? 'on' : '' }, 'Caderno de anotações'),
     h('a', { href: '#/answer', class: view === 'answer' ? 'on' : '' }, 'Resposta final'),
     days.map((day) => [h('h3', null, 'Dia ' + day), docs.filter((d) => d.day === day).map((d) => h('a', { href: '#/doc/' + d.id, class: view === 'doc' && arg === d.id ? 'on' : '' }, !d.seen && h('span', { class: 'dot' }), d.title, h('small', null, `${TYPE[d.type]} · ${d.source}`)))]));
   let main;
   if (view === 'doc') { const d = await api('GET', '/api/docs/' + arg).catch(() => null); main = d ? docView(d) : h('p', null, 'Documento indisponível.'); }
   else if (view === 'req') main = await requestsView();
+  else if (view === 'notes') main = await notesView();
   else if (view === 'answer') main = await answerView();
   else main = h('div', { class: 'card' }, h('h2', null, 'Bem-vindo(a) ao time de resposta'),
     h('p', null, `Você tem acesso até o Dia ${me.day}. Comece pelo "Dossiê do caso" e pelo "Catálogo de fontes de log". Há mais de uma atividade maliciosa no ambiente, e nem tudo o que chega é relevante.`),
@@ -147,6 +161,14 @@ async function requestsView() {
   return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Solicitar evidência'), h('p', { class: 'mut' }, 'Informe a fonte (Splunk/QRadar/Falcon), o host, usuário ou IP e a janela de tempo. O facilitador decide o que libera.'), t,
     h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => { await api('POST', '/api/requests', { text: t.value }); renderPlayer(); }) }, 'Enviar pedido'))),
     h('div', { class: 'card' }, h('h3', null, 'Seus pedidos'), list.length ? h('table', null, h('tr', null, ['Quando', 'Pedido', 'Status', 'Resposta'].map((x) => h('th', null, x))), list.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, r.text), h('td', null, r.status), h('td', null, r.answer || '—')))) : h('p', { class: 'mut' }, 'Nenhum pedido ainda.')));
+}
+async function notesView() {
+  const cur = await api('GET', '/api/notes');
+  const t = h('textarea', { class: 'notes', placeholder: 'Linha do tempo, IOCs (IPs, contas, hosts, hashes), hipóteses e o que já foi descartado como ruído.' }); t.value = cur.notes;
+  const st = h('span', { class: 'mut' });
+  const save = guard(async () => { await api('PUT', '/api/notes', { notes: t.value }); st.textContent = 'Salvo às ' + new Date().toLocaleTimeString('pt-BR'); });
+  t.addEventListener('blur', save);
+  return h('div', { class: 'card' }, h('h2', null, 'Caderno de anotações'), h('p', { class: 'mut' }, 'Só você vê. Salva ao sair do campo ou pelo botão.'), t, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: save }, 'Salvar'), st));
 }
 async function answerView() {
   const [form, prev] = await Promise.all([api('GET', '/api/form'), api('GET', '/api/submission')]);
@@ -222,12 +244,12 @@ function adminDocs() {
 }
 function editDoc(d) {
   const f = { id: h('input', { value: d ? d.id : '', disabled: !!d }), title: h('input', { value: d ? d.title : '' }), source: h('input', { value: d ? d.source : '' }), day: h('select', null, [1, 2, 3, 4, 5].map((x) => h('option', { value: x, selected: d && d.day === x }, 'Dia ' + x))),
-    type: h('select', null, ['news', 'evidence', 'memo'].map((x) => h('option', { value: x, selected: d && d.type === x }, TYPE[x]))), tag: h('select', null, Object.keys(TAGS).filter((t) => t !== 'adminonly').map((x) => h('option', { value: x, selected: d && d.tag === x }, TAGS[x]))),
+    type: h('select', null, ['news', 'evidence', 'memo', 'social', 'image'].map((x) => h('option', { value: x, selected: d && d.type === x }, TYPE[x]))), tag: h('select', null, Object.keys(TAGS).filter((t) => t !== 'adminonly').map((x) => h('option', { value: x, selected: d && d.tag === x }, TAGS[x]))),
     admin: h('input', { type: 'checkbox', checked: d && d.adminOnly }), body: h('textarea', { class: 'big' }) };
   f.body.value = d ? d.body : ''; f.body.style.minHeight = '300px'; f.body.style.fontFamily = 'ui-monospace,monospace';
   const close = modal(d ? 'Editar documento' : 'Novo documento', h('div', null, h('label', null, 'ID (único, ex.: d3-novo-log)'), f.id, h('label', null, 'Título'), f.title, h('label', null, 'Fonte (ex.: Splunk, Portal CiberRadar)'), f.source,
     h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', null, 'Dia'), f.day), h('div', { class: 'grow' }, h('label', null, 'Tipo'), f.type), h('div', { class: 'grow' }, h('label', null, 'Rótulo (só você vê)'), f.tag)),
-    h('label', { class: 'chk' }, f.admin, 'Somente admin (só aparece se liberado manualmente a um usuário)'), h('label', null, 'Conteúdo (notícias/comunicados aceitam # título, ## subtítulo, - lista, **negrito**; evidências são texto puro)'), f.body,
+    h('label', { class: 'chk' }, f.admin, 'Somente admin (só aparece se liberado manualmente a um usuário)'), h('label', null, 'Conteúdo (notícias/comunicados aceitam # título, ## subtítulo, - lista, **negrito**; evidências são texto puro; redes sociais: linhas "@handle | Nome | data | curtidas | rts" seguidas do texto, separadas por linha em branco; captura de tela: SVG)'), f.body,
     h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => {
       await api('POST', '/api/admin/docs', { id: f.id.value, title: f.title.value, source: f.source.value, day: Number(f.day.value), type: f.type.value, tag: f.tag.value, adminOnly: f.admin.checked, body: f.body.value }); close(); renderAdmin();
     }) }, 'Salvar'))));
