@@ -29,3 +29,5 @@ Você faz parte do time de resposta a incidentes. A cada dia chegam novos materi
 Objetivo: descobrir quem é o atacante mais perigoso, como ele entrou, o que já fez e qual será o próximo passo, e **cortar o acesso dele antes que seja tarde**.
 
 Use *Solicitar evidência* para pedir fontes de log (veja o Catálogo de fontes). Quando tiver conclusões, envie a *Resposta final*. Todos os horários estão em BRT (UTC-3).
+
+**Decisões têm consequência.** Na tela *Ações de resposta* você registra o que o time decide fazer (isolar um host, desabilitar uma conta, encerrar sessões, remover uma GPO, entre outras). Cada ação vale para o dia em que você está e muda o que acontece **a partir do dia seguinte**. Ações exageradas ou erradas também têm custo.

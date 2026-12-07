@@ -5,6 +5,7 @@ type: memo
 source: SOC / NOC
 title: [DESFECHO A — SEM CONTENÇÃO] 07/11 03:00 — criptografia em massa
 tag: outcome
+branch: true
 ---
 # [DESFECHO A — SEM CONTENÇÃO] 07/11 03:00 — criptografia em massa
 

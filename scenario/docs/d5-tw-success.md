@@ -5,6 +5,7 @@ type: social
 source: Rede social (simulada)
 title: [DESFECHO B] Timeline: Atlântica comunica incidente contido (07/11)
 tag: outcome
+branch: true
 ---
 @atlantica_log | Atlântica Logística (oficial) | 07/11 10:00 | 380 | 90
 Identificamos e contivemos um incidente de segurança antes de impacto nas operações. Os CDs operam normalmente. Estamos apurando eventuais dados envolvidos e informaremos clientes e a ANPD, conforme a lei.

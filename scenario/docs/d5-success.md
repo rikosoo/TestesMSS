@@ -5,6 +5,7 @@ type: memo
 source: SOC / NOC
 title: [DESFECHO B — CONTENÇÃO NO PRAZO] 07/11 03:00 — a tarefa agendada falha
 tag: outcome
+branch: true
 ---
 # [DESFECHO B — CONTENÇÃO NO PRAZO] 07/11 03:00 — a tarefa agendada falha
 

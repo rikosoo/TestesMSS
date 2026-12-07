@@ -29,6 +29,15 @@ Sem `ADMIN_PASSWORD`, uma senha aleatória é impressa no primeiro start. Os dad
 
 Jogadores também têm um **caderno de anotações** privado.
 
+## Ramificações da história (só o admin vê)
+Os jogadores registram **ações de resposta** (isolar host, desabilitar conta, encerrar sessões VPN, remover a GPO, acionar o Jurídico, desligar tudo, encerrar o incidente...). O servidor compara as ações com regras e decide para qual caminho a equipe está indo.
+
+- **8 caminhos finais** (vale o primeiro atendido): expulsão precoce, contenção antes da destruição, contenção antes da detonação, desligamento total, incidente encerrado só pelo minerador, GPO ativa com EDR em prevenção, GPO removida com atacante ainda presente, e sem contenção efetiva.
+- **12 consequências ao longo do caminho** (ex.: VPN cortada mas o AnyDesk persiste; patch sem encerrar sessão; isolar o servidor errado derruba o WMS; backups protegidos; EDR em prevenção).
+- **Tempo:** uma ação do Dia N tem efeito ao fim da rodada, então altera o que acontece a partir do Dia N+1.
+- **Modo manual** (padrão): o sistema só sugere; você aplica ou desfaz por equipe, bom para conduzir ao vivo. **Modo automático:** libera e oculta documentos sozinho ao chegar o dia da regra.
+- Os documentos de ramificação nunca aparecem pelo dia, apenas quando uma regra ou você os libera. As regras podem ser editadas em JSON na própria aba.
+
 ## Painel do facilitador
 - **Usuários:** cria contas, define o dia liberado, seleciona vários e aplica em lote (dia ou liberar/bloquear um documento específico).
 - **Documentos:** vê, edita, cria e apaga. Cada documento tem um rótulo só seu (núcleo, pista do minerador, pista do ransomware, ruído...). Marque "somente admin" para nunca aparecer pelo dia.

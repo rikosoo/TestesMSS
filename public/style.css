@@ -60,3 +60,6 @@ mark{background:#6b5617;color:#fff;border-radius:2px}
 .tb{min-width:0}.tt{margin:4px 0;word-wrap:break-word}.tf{font-size:13px}
 .shotbox{overflow:auto;border:1px solid var(--line);border-radius:8px;background:#0b101b}.shot{display:block;max-width:100%;height:auto}
 textarea.notes{min-height:55vh;font-family:var(--mono);font-size:13px}
+.badge.branch{color:#fbbf24;border-color:#6b5617}.badge.path-final{color:#4ade80;border-color:#166534}.badge.path-ready{color:#fbbf24;border-color:#6b5617}.badge.path-prov{color:var(--mut)}
+.cond{font-size:13px;color:var(--mut);margin:6px 0;line-height:1.6}.cond b{color:var(--txt)}.row.act{padding:6px 0;border-bottom:1px solid var(--line)}.row.act input{max-width:240px}
+h3{margin:18px 0 8px}h4{margin:14px 0 6px;color:var(--mut);font-size:13px;text-transform:uppercase;letter-spacing:.06em}

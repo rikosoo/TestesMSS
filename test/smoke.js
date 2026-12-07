@@ -29,7 +29,7 @@ async function call(method, url, body, cookie) {
   assert.equal((await call('GET', '/api/docs/d5-debrief', null, P)).s, 404);
   await call('POST', '/api/admin/bulk', { userIds: [uid], day: 5 }, A);
   assert.equal((await call('GET', '/api/docs/d5-debrief', null, P)).s, 404, 'adminOnly nunca vaza pelo dia');
-  assert.equal((await call('GET', '/api/docs/d5-fail', null, P)).s, 200);
+  assert.equal((await call('GET', '/api/docs/d5-fail', null, P)).s, 404, 'desfechos são retidos até a ramificação liberar');
   assert.equal((await call('POST', '/api/requests', { text: 'x' }, P)).s, 400);
   assert.equal((await call('POST', '/api/requests', { text: 'Splunk wineventlog wks-log-0231 03/11' }, P)).s, 200);
   const good = { actorIp: '198.51.100.77', vector: 'CVE-2023-4966 Citrix Bleed', entryAccount: 'jsilva', pivot: 'wks-log-0231', minerHost: 'jenkins-ci01', exfilDest: '198.51.100.200', deadline: '07/11 03:00', containment: ['isolate_pivot', 'disable_accounts', 'kill_vpn_patch', 'remove_gpo', 'block_iocs', 'protect_backups', 'reset_krbtgt'] };
@@ -51,5 +51,37 @@ async function call(method, url, body, cookie) {
   assert.equal((await fetch(base + '/healthz')).status, 200);
   // apagar documento do seed não o recria no restart (sync)
   await call('DELETE', '/api/admin/docs/d1-nessus-schedule', null, A);
+  // ---- ramificações
+  const mk = async (name, day) => { const c = await call('POST', '/api/admin/users', { username: name, day }, A); const l = await call('POST', '/api/login', { username: name, password: c.j.password }); return { id: c.j.id, ck: l.ck }; };
+  const stateOf = async (id) => (await call('GET', '/api/admin/state', null, A)).j.users.find((u) => u.id === id);
+  const act = (id, action, target, day) => call('POST', '/api/admin/users/' + id + '/actions', { action, target, day }, A);
+  const b = await mk('aluno2', 2);
+  assert.equal((await call('POST', '/api/actions', { action: 'isolate_host' }, b.ck)).s, 400, 'alvo obrigatório');
+  assert.equal((await call('POST', '/api/actions', { action: 'isolate_host', target: 'wks-log-0231' }, b.ck)).s, 200);
+  await act(b.id, 'disable_account', 'jsilva', 2); await act(b.id, 'kill_vpn_sessions', '', 2);
+  let bs = await stateOf(b.id); assert.equal(bs.branch.path.id, 'path-early-eviction'); assert(bs.branch.path.provisional, 'antes do Dia 3 é provisório');
+  assert.equal((await call('GET', '/api/docs/d3-br-eviction-logs', null, b.ck)).s, 404);
+  await call('PATCH', '/api/admin/users/' + b.id, { day: 3 }, A);
+  bs = await stateOf(b.id); assert(bs.branch.path.ready && bs.branch.items.find((i) => i.id === 'path-early-eviction').eligible, 'elegível no Dia 3');
+  assert.equal((await call('GET', '/api/docs/d3-br-eviction-logs', null, b.ck)).s, 404, 'modo manual não libera sozinho');
+  await call('POST', `/api/admin/users/${b.id}/branches/path-early-eviction`, { op: 'apply' }, A);
+  assert.equal((await call('GET', '/api/docs/d3-br-eviction-logs', null, b.ck)).s, 200);
+  assert.equal((await call('GET', '/api/docs/d3-egress', null, b.ck)).s, 404, 'evidência do caminho pior some');
+  await call('POST', `/api/admin/users/${b.id}/branches/path-early-eviction`, { op: 'undo' }, A);
+  assert.equal((await call('GET', '/api/docs/d3-egress', null, b.ck)).s, 200, 'desfazer restaura');
+  // modo automático: contenção só no Dia 4
+  await call('PUT', '/api/admin/branch-settings', { auto: true }, A);
+  const c = await mk('aluno3', 4);
+  await act(c.id, 'remove_gpo', '', 4); await act(c.id, 'isolate_host', 'wks-log-0231', 4); await act(c.id, 'disable_account', 'adm.rcosta', 4);
+  assert.equal((await call('GET', '/api/docs/d5-success', null, c.ck)).s, 404, 'ainda no Dia 4');
+  await call('PATCH', '/api/admin/users/' + c.id, { day: 5 }, A);
+  assert.equal((await call('GET', '/api/docs/d5-success', null, c.ck)).s, 200, 'auto libera o desfecho no Dia 5');
+  assert.equal((await call('GET', '/api/docs/d5-fail', null, c.ck)).s, 404);
+  assert.equal((await stateOf(c.id)).branch.path.id, 'path-pre-detonation');
+  const d = await mk('aluno4', 5); await act(d.id, 'close_incident', '', 4); await call('PATCH', '/api/admin/users/' + d.id, { day: 5 }, A);
+  assert.equal((await stateOf(d.id)).branch.path.id, 'path-closed-miner'); assert.equal((await call('GET', '/api/docs/d5-br-closed', null, d.ck)).s, 200);
+  const e = await mk('aluno5', 5); await call('PATCH', '/api/admin/users/' + e.id, { day: 5 }, A);
+  assert.equal((await call('GET', '/api/docs/d5-fail', null, e.ck)).s, 200, 'sem ações cai no caminho padrão');
+  assert.equal((await call('GET', '/api/admin/state', null, b.ck)).s, 403);
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

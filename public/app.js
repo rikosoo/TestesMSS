@@ -27,7 +27,7 @@ async function api(method, url, body) {
 }
 const fmt = (t) => new Date(t).toLocaleString('pt-BR');
 const TYPE = { evidence: 'Evidência', news: 'Notícia', memo: 'Comunicado', social: 'Redes sociais', image: 'Captura de tela' };
-const TAGS = { core: 'núcleo', 'clue-a': 'pista minerador', 'clue-b': 'pista ransomware', noise: 'ruído', context: 'contexto', outcome: 'desfecho', adminonly: 'só admin' };
+const TAGS = { branch: 'ramificação', core: 'núcleo', 'clue-a': 'pista minerador', 'clue-b': 'pista ransomware', noise: 'ruído', context: 'contexto', outcome: 'desfecho', adminonly: 'só admin' };
 function modal(title, content, wide) {
   const close = () => { $modal.textContent = ''; };
   $modal.textContent = '';
@@ -142,6 +142,7 @@ async function renderPlayer() {
   const side = h('div', { class: 'nav' },
     h('a', { href: '#/', class: !view ? 'on' : '' }, 'Início'),
     h('a', { href: '#/req', class: view === 'req' ? 'on' : '' }, 'Solicitar evidência'),
+    h('a', { href: '#/actions', class: view === 'actions' ? 'on' : '' }, 'Ações de resposta'),
     h('a', { href: '#/notes', class: view === 'notes' ? 'on' : '' }, 'Caderno de anotações'),
     h('a', { href: '#/answer', class: view === 'answer' ? 'on' : '' }, 'Resposta final'),
     days.map((day) => [h('h3', null, 'Dia ' + day), docs.filter((d) => d.day === day).map((d) => h('a', { href: '#/doc/' + d.id, class: view === 'doc' && arg === d.id ? 'on' : '' }, !d.seen && h('span', { class: 'dot' }), d.title, h('small', null, `${TYPE[d.type]} · ${d.source}`)))]));
@@ -149,6 +150,7 @@ async function renderPlayer() {
   if (view === 'doc') { const d = await api('GET', '/api/docs/' + arg).catch(() => null); main = d ? docView(d) : h('p', null, 'Documento indisponível.'); }
   else if (view === 'req') main = await requestsView();
   else if (view === 'notes') main = await notesView();
+  else if (view === 'actions') main = await actionsView();
   else if (view === 'answer') main = await answerView();
   else main = h('div', { class: 'card' }, h('h2', null, 'Bem-vindo(a) ao time de resposta'),
     h('p', null, `Você tem acesso até o Dia ${me.day}. Comece pelo "Dossiê do caso" e pelo "Catálogo de fontes de log". Há mais de uma atividade maliciosa no ambiente, e nem tudo o que chega é relevante.`),
@@ -161,6 +163,22 @@ async function requestsView() {
   return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Solicitar evidência'), h('p', { class: 'mut' }, 'Informe a fonte (Splunk/QRadar/Falcon), o host, usuário ou IP e a janela de tempo. O facilitador decide o que libera.'), t,
     h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => { await api('POST', '/api/requests', { text: t.value }); renderPlayer(); }) }, 'Enviar pedido'))),
     h('div', { class: 'card' }, h('h3', null, 'Seus pedidos'), list.length ? h('table', null, h('tr', null, ['Quando', 'Pedido', 'Status', 'Resposta'].map((x) => h('th', null, x))), list.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, r.text), h('td', null, r.status), h('td', null, r.answer || '—')))) : h('p', { class: 'mut' }, 'Nenhum pedido ainda.')));
+}
+async function actionsView() {
+  const { catalog, groups, mine } = await api('GET', '/api/actions');
+  const label = Object.fromEntries(catalog.map((a) => [a.id, a.label]));
+  const cards = groups.map((g) => h('div', { class: 'card' }, h('h3', null, g), catalog.filter((a) => a.group === g).map((a) => {
+    const t = a.target ? h('input', { placeholder: a.target }) : null;
+    return h('div', { class: 'row act' }, h('div', { class: 'grow' }, a.label), t, h('button', { class: 'small' + (g === 'Medidas extremas' ? ' danger' : ''), onclick: guard(async () => {
+      if (!confirm('Registrar esta ação? Ela não pode ser desfeita por você.\n\n' + a.label + (t ? '\nAlvo: ' + t.value : ''))) return;
+      await api('POST', '/api/actions', { action: a.id, target: t ? t.value : '' }); toast('Ação registrada.'); renderPlayer();
+    }) }, 'Registrar'));
+  })));
+  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Ações de resposta'),
+    h('p', null, 'Registre aqui o que o time decidiu fazer. Cada ação conta para o dia em que você está (Dia ' + me.day + ') e tem efeito ao fim da rodada: ela muda o que acontece a partir do dia seguinte. O que ela causa é revelado pelos materiais que o facilitador libera.'),
+    h('p', { class: 'mut' }, 'Escolha com critério: ações erradas ou exageradas também têm consequências.')),
+    cards,
+    h('div', { class: 'card' }, h('h3', null, 'Ações já registradas'), mine.length ? h('table', null, h('tr', null, ['Dia', 'Ação', 'Alvo', 'Quando'].map((x) => h('th', null, x))), mine.map((a) => h('tr', null, h('td', null, a.day), h('td', null, label[a.action]), h('td', null, a.target || '—'), h('td', null, fmt(a.at))))) : h('p', { class: 'mut' }, 'Nenhuma ainda.')));
 }
 async function notesView() {
   const cur = await api('GET', '/api/notes');
@@ -187,13 +205,68 @@ async function answerView() {
     }) }, 'Enviar resposta')));
 }
 
+// ------------------------------------------------------------ admin: ramificações
+function adminBranches() {
+  const B = adm.branches; const lab = Object.fromEntries(B.actions.map((a) => [a.id, a.label]));
+  const docTitle = (id) => { const d = adm.docs.find((x) => x.id === id); return d ? d.title : id + ' (inexistente)'; };
+  const cond = (c) => `${lab[c.a] || c.a}${c.t ? ` em "${c.t}"` : ''}${c.by ? ` até o Dia ${c.by}` : ''}`;
+  const whenText = (w) => {
+    const parts = [];
+    if ((w.all || []).length) parts.push(['Todas: ', (w.all).map(cond).join('; ')]);
+    if ((w.any || []).length) parts.push(['Pelo menos uma: ', (w.any).map(cond).join('; ')]);
+    if ((w.none || []).length) parts.push(['Nenhuma destas: ', (w.none).map(cond).join('; ')]);
+    return parts.length ? parts.map(([k, v]) => h('div', null, h('b', null, k), v)) : h('div', { class: 'mut' }, 'Qualquer equipe que não caiu em um caminho anterior.');
+  };
+  const effText = (r) => {
+    const e = r.effect || {}; const o = [];
+    if (e.allow && e.allow.length) o.push(h('div', null, h('b', { class: 'ok' }, 'Libera: '), e.allow.map(docTitle).join(' · ')));
+    if (e.deny && e.deny.length) o.push(h('div', null, h('b', { class: 'bad' }, 'Oculta: '), e.deny.map(docTitle).join(' · ')));
+    if (e.denyMatch) o.push(h('div', null, h('b', { class: 'bad' }, 'Oculta a partir do Dia ' + (e.denyMatch.minDay || 1) + ': '), 'evidências e prints do núcleo da história (substituídos pelas versões deste caminho)'));
+    return o;
+  };
+  const editRule = (r) => {
+    const t = h('textarea', { class: 'big' }); t.value = JSON.stringify(r, null, 2); t.style.minHeight = '420px'; t.style.fontFamily = 'ui-monospace,monospace';
+    const close = modal('Editar regra (JSON)', h('div', null, h('p', { class: 'mut' }, 'Ações válidas: ' + B.actions.map((a) => a.id).join(', ') + '. Condições: { "a": ação, "t": "alvo1|alvo2", "by": dia }.'), t,
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => { let o; try { o = JSON.parse(t.value); } catch (e) { throw new Error('JSON inválido.'); } await api('PUT', '/api/admin/rules/' + r.id, o); close(); renderAdmin(); }) }, 'Salvar'))));
+  };
+  const players = adm.users.filter((u) => u.role !== 'admin');
+  const terms = B.rules.filter((r) => r.terminal).sort((a, b) => a.priority - b.priority);
+  const inter = B.rules.filter((r) => !r.terminal);
+  const chip = (p) => !p ? h('span', { class: 'badge' }, 'sem dados') : h('span', { class: 'badge ' + (p.final ? 'path-final' : p.ready ? 'path-ready' : 'path-prov') }, (p.final ? '● ' : p.ready ? '◐ ' : '○ ') + p.title + (p.final ? '' : p.ready ? ' (pronto para aplicar)' : ' (provisório)'));
+  const ruleCard = (r, i) => h('div', { class: 'card' }, h('div', { class: 'row' }, r.terminal && h('span', { class: 'badge' }, 'Caminho ' + (i + 1)), h('b', { class: 'grow' }, r.title), h('span', { class: 'mut' }, 'vale a partir do Dia ' + r.applyFrom),
+    players.filter((u) => u.branch && u.branch.path && u.branch.path.id === r.id).map((u) => h('span', { class: 'badge' }, u.username)), h('button', { class: 'small', onclick: () => editRule(r) }, 'Editar')),
+    h('p', null, r.summary), r.impact && h('p', { class: 'warn' }, 'Impacto: ' + r.impact), h('div', { class: 'cond' }, whenText(r.when || {})), h('div', { class: 'cond' }, effText(r)));
+  const userCard = (u) => {
+    const bs = u.branch; const selA = h('select', null, B.actions.map((a) => h('option', { value: a.id }, a.label))); const tgt = h('input', { placeholder: 'alvo (se houver)' });
+    const dsel = h('select', null, [1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === Math.max(1, u.day) }, 'no Dia ' + d)));
+    return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, u.username), h('span', { class: 'mut' }, 'Dia ' + u.day), chip(bs.path)),
+      h('h4', null, 'Ações registradas'), bs.acts.length ? h('table', null, bs.acts.map((a) => h('tr', null, h('td', null, 'Dia ' + a.day), h('td', null, lab[a.action] || a.action), h('td', null, a.target || '—'), h('td', { class: 'mut' }, a.by === 'admin' ? 'registrada por você' : 'jogador'),
+        h('td', null, h('button', { class: 'small danger', onclick: guard(async () => { await api('DELETE', '/api/admin/actions/' + a.id); renderAdmin(); }) }, 'Revogar'))))) : h('p', { class: 'mut' }, 'Nenhuma ação.'),
+      h('div', { class: 'row' }, selA, tgt, dsel, h('button', { class: 'small', onclick: guard(async () => { await api('POST', `/api/admin/users/${u.id}/actions`, { action: selA.value, target: tgt.value, day: Number(dsel.value) }); renderAdmin(); }) }, 'Registrar em nome do usuário')),
+      h('h4', null, 'Regras atingidas'), bs.items.filter((i) => i.matched || i.applied).length ? h('table', null, bs.items.filter((i) => i.matched || i.applied).map((i) => { const r = B.rules.find((x) => x.id === i.id);
+        return h('tr', null, h('td', null, r.title, r.terminal && h('span', { class: 'badge' }, 'caminho')), h('td', { class: i.applied ? 'ok' : i.eligible ? 'warn' : 'mut' }, i.applied ? `aplicada (${i.appliedInfo.by === 'auto' ? 'auto' : 'manual'}) ${fmt(i.appliedInfo.at)}` : i.eligible ? 'pronta para aplicar' : 'aguardando o Dia ' + r.applyFrom),
+          h('td', null, i.applied ? h('button', { class: 'small', onclick: guard(async () => { await api('POST', `/api/admin/users/${u.id}/branches/${i.id}`, { op: 'undo' }); renderAdmin(); }) }, 'Desfazer') : h('button', { class: 'small' + (i.eligible ? ' primary' : ''), onclick: guard(async () => { await api('POST', `/api/admin/users/${u.id}/branches/${i.id}`, { op: 'apply' }); renderAdmin(); }) }, 'Aplicar')));
+      })) : h('p', { class: 'mut' }, 'Nenhuma regra atingida ainda.'));
+  };
+  const auto = h('input', { type: 'checkbox', checked: B.settings.auto, onchange: guard(async (e) => { await api('PUT', '/api/admin/branch-settings', { auto: e.target.checked }); renderAdmin(); }) });
+  return h('div', null,
+    h('div', { class: 'card' }, h('h2', null, 'Ramificações da história (só você vê esta aba)'),
+      h('p', null, 'Os jogadores registram ações de resposta. Cada ação conta para o dia em que a equipe está e tem efeito ao fim da rodada: afeta o que acontece do dia seguinte em diante.'),
+      h('ul', null, h('li', null, 'Até o Dia 2: o atacante ainda não roubou credenciais (isso acontece na madrugada do Dia 3).'), h('li', null, 'Até o Dia 3: ainda dá para evitar a destruição de backups e a GPO, mas a exfiltração já ocorreu.'), h('li', null, 'Até o Dia 4: só remover a GPO e o binário do SYSVOL impede a detonação de 07/11 03:00.')),
+      h('label', { class: 'chk' }, auto, h('span', null, h('b', null, 'Aplicar automaticamente.'), ' Desligado: o sistema só sugere e você aplica caso a caso (bom para conduzir a sala ao vivo). Ligado: ao atingir o dia da regra, os materiais certos são liberados ou ocultados sozinhos.'))),
+    h('h3', null, 'Quem está em qual caminho'), players.length ? h('div', { class: 'card' }, h('table', null, players.map((u) => h('tr', null, h('td', null, h('b', null, u.username)), h('td', null, 'Dia ' + u.day), h('td', null, chip(u.branch && u.branch.path)))))) : h('p', { class: 'mut' }, 'Sem jogadores.'),
+    h('h3', null, 'Mapa de caminhos finais (vale o primeiro que a equipe atender)'), terms.map(ruleCard),
+    h('h3', null, 'Consequências ao longo do caminho'), inter.map(ruleCard),
+    h('h3', null, 'Por equipe'), players.length ? players.map(userCard) : h('p', { class: 'mut' }, 'Sem jogadores.'));
+}
+
 // ------------------------------------------------------------ admin
 let adm = null; let selected = new Set(); let tab = 'users';
 async function renderAdmin() {
   adm = await api('GET', '/api/admin/state');
   const pend = adm.requests.filter((r) => r.status === 'pendente').length;
-  const tabs = [['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['subs', 'Respostas'], ['key', 'Gabarito']];
-  const views = { users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
+  const tabs = [['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['subs', 'Respostas'], ['key', 'Gabarito']];
+  const views = { branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
   shell(h('div', null, h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#', class: tab === k ? 'on' : '', onclick: (e) => { e.preventDefault(); tab = k; renderAdmin(); } }, l))), views[tab]()));
 }
 const dayOptions = (cur) => [0, 1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === cur }, d === 0 ? 'Nenhum' : 'Dia ' + d));
@@ -237,7 +310,7 @@ function userDocs(u) {
 function adminDocs() {
   return h('div', null, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => editDoc(null) }, 'Novo documento'), h('span', { class: 'mut' }, 'Rótulos (núcleo, pista, ruído) só aparecem para você.')),
     h('div', { class: 'card' }, h('table', null, h('tr', null, ['Dia', 'Tipo', 'Rótulo', 'Título', ''].map((x) => h('th', null, x))),
-      adm.docs.map((d) => h('tr', null, h('td', null, d.day), h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + (d.adminOnly ? 'adminonly' : d.tag) }, d.adminOnly ? 'só admin' : (TAGS[d.tag] || d.tag))),
+      adm.docs.map((d) => h('tr', null, h('td', null, d.day), h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + (d.adminOnly ? 'adminonly' : d.branch ? 'branch' : d.tag) }, d.adminOnly ? 'só admin' : d.branch ? 'ramificação' : (TAGS[d.tag] || d.tag))),
         h('td', null, d.title, h('div', { class: 'mut' }, d.source)),
         h('td', null, h('div', { class: 'row' }, h('button', { class: 'small', onclick: guard(async () => { const x = await api('GET', '/api/admin/docs/' + d.id); modal(x.title, docView(x)); }) }, 'Ver'), h('button', { class: 'small', onclick: guard(async () => editDoc(await api('GET', '/api/admin/docs/' + d.id))) }, 'Editar'),
           h('button', { class: 'small danger', onclick: guard(async () => { if (confirm('Excluir "' + d.title + '"?')) { await api('DELETE', '/api/admin/docs/' + d.id); renderAdmin(); } }) }, 'Excluir'))))))));
@@ -245,13 +318,13 @@ function adminDocs() {
 function editDoc(d) {
   const f = { id: h('input', { value: d ? d.id : '', disabled: !!d }), title: h('input', { value: d ? d.title : '' }), source: h('input', { value: d ? d.source : '' }), day: h('select', null, [1, 2, 3, 4, 5].map((x) => h('option', { value: x, selected: d && d.day === x }, 'Dia ' + x))),
     type: h('select', null, ['news', 'evidence', 'memo', 'social', 'image'].map((x) => h('option', { value: x, selected: d && d.type === x }, TYPE[x]))), tag: h('select', null, Object.keys(TAGS).filter((t) => t !== 'adminonly').map((x) => h('option', { value: x, selected: d && d.tag === x }, TAGS[x]))),
-    admin: h('input', { type: 'checkbox', checked: d && d.adminOnly }), body: h('textarea', { class: 'big' }) };
+    admin: h('input', { type: 'checkbox', checked: d && d.adminOnly }), branch: h('input', { type: 'checkbox', checked: d && d.branch }), body: h('textarea', { class: 'big' }) };
   f.body.value = d ? d.body : ''; f.body.style.minHeight = '300px'; f.body.style.fontFamily = 'ui-monospace,monospace';
   const close = modal(d ? 'Editar documento' : 'Novo documento', h('div', null, h('label', null, 'ID (único, ex.: d3-novo-log)'), f.id, h('label', null, 'Título'), f.title, h('label', null, 'Fonte (ex.: Splunk, Portal CiberRadar)'), f.source,
     h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', null, 'Dia'), f.day), h('div', { class: 'grow' }, h('label', null, 'Tipo'), f.type), h('div', { class: 'grow' }, h('label', null, 'Rótulo (só você vê)'), f.tag)),
-    h('label', { class: 'chk' }, f.admin, 'Somente admin (só aparece se liberado manualmente a um usuário)'), h('label', null, 'Conteúdo (notícias/comunicados aceitam # título, ## subtítulo, - lista, **negrito**; evidências são texto puro; redes sociais: linhas "@handle | Nome | data | curtidas | rts" seguidas do texto, separadas por linha em branco; captura de tela: SVG)'), f.body,
+    h('label', { class: 'chk' }, f.admin, 'Somente admin (só aparece se liberado manualmente a um usuário)'), h('label', { class: 'chk' }, f.branch, 'Liberado por ramificação (não aparece pelo dia; só quando uma regra ou você libera)'), h('label', null, 'Conteúdo (notícias/comunicados aceitam # título, ## subtítulo, - lista, **negrito**; evidências são texto puro; redes sociais: linhas "@handle | Nome | data | curtidas | rts" seguidas do texto, separadas por linha em branco; captura de tela: SVG)'), f.body,
     h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => {
-      await api('POST', '/api/admin/docs', { id: f.id.value, title: f.title.value, source: f.source.value, day: Number(f.day.value), type: f.type.value, tag: f.tag.value, adminOnly: f.admin.checked, body: f.body.value }); close(); renderAdmin();
+      await api('POST', '/api/admin/docs', { id: f.id.value, title: f.title.value, source: f.source.value, day: Number(f.day.value), type: f.type.value, tag: f.tag.value, adminOnly: f.admin.checked, branch: f.branch.checked, body: f.body.value }); close(); renderAdmin();
     }) }, 'Salvar'))));
 }
 function adminReqs() {

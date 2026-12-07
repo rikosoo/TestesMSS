@@ -5,6 +5,7 @@ type: social
 source: Rede social (simulada)
 title: [DESFECHO A] Timeline: Atlântica fora do ar e anúncio de vazamento (07/11)
 tag: outcome
+branch: true
 ---
 @logisticahoje | LogísticaHoje | 07/11 06:12 | 2300 | 1500
 URGENTE: Atlântica Logística para os CDs de Santos, Itajaí e Suape. Fontes falam em **ataque de ransomware**. Mais de mil caminhões aguardam liberação.

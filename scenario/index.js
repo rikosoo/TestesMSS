@@ -10,13 +10,13 @@ function parseMd(file) {
   if (!m) throw new Error('front matter ausente: ' + file);
   const meta = {};
   m[1].split('\n').forEach((l) => { const i = l.indexOf(':'); if (i > 0) meta[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
-  return { id: meta.id, day: Number(meta.day), type: meta.type, source: meta.source, title: meta.title, tag: meta.tag || 'context', adminOnly: meta.adminOnly === 'true', body: m[2].trim() + '\n' };
+  return { id: meta.id, day: Number(meta.day), type: meta.type, source: meta.source, title: meta.title, tag: meta.tag || 'context', adminOnly: meta.adminOnly === 'true', branch: meta.branch === 'true', body: m[2].trim() + '\n' };
 }
 
 function buildDocs() {
   const dir = path.join(__dirname, 'docs');
   const md = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => parseMd(path.join(dir, f)));
-  const ev = logDocs.map((d) => ({ id: d.id, day: d.day, type: 'evidence', source: d.source, title: d.title, tag: d.tag, adminOnly: false, body: d.build() }));
+  const ev = logDocs.map((d) => ({ id: d.id, day: d.day, type: 'evidence', source: d.source, title: d.title, tag: d.tag, adminOnly: false, branch: false, body: d.build() }));
   return md.concat(ev, shotDocs).sort((a, b) => a.day - b.day || a.id.localeCompare(b.id));
 }
 

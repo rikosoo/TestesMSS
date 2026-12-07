@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { buildDocs, FORM } = require('./scenario');
+const { ACTIONS, GROUPS, RULES } = require('./scenario/branches');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -34,14 +35,17 @@ function checkPw(pw, stored) {
 // Adiciona ao banco os documentos novos do cenário, sem sobrescrever edições nem recriar o que o admin apagou.
 function syncSeed() {
   db.deleted = db.deleted || []; let n = 0;
+  db.rules = db.rules || []; db.actions = db.actions || []; db.settings = db.settings || { auto: false };
+  db.users.forEach((u) => { u.applied = u.applied || {}; });
+  for (const r of RULES) if (!db.rules.some((x) => x.id === r.id)) { db.rules.push(JSON.parse(JSON.stringify(r))); n++; }
   for (const d of buildDocs()) if (!db.docs.some((x) => x.id === d.id) && !db.deleted.includes(d.id)) { db.docs.push(d); n++; }
   if (n) { save(); console.log(`  ${n} documento(s) novo(s) do cenário adicionados.`); }
 }
 function load() {
   if (fs.existsSync(DB_FILE)) { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); syncSeed(); return; }
   const pw = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
-  db = { secret: crypto.randomBytes(32).toString('hex'), users: [], docs: buildDocs(), requests: [], submissions: [], deleted: [] };
-  db.users.push({ id: uid(), username: 'admin', name: 'Facilitador', role: 'admin', pw: hashPw(pw), day: 5, overrides: {}, seen: {}, notes: '', active: true, ver: 1 });
+  db = { secret: crypto.randomBytes(32).toString('hex'), users: [], docs: buildDocs(), requests: [], submissions: [], deleted: [], rules: JSON.parse(JSON.stringify(RULES)), actions: [], settings: { auto: false } };
+  db.users.push({ id: uid(), username: 'admin', name: 'Facilitador', role: 'admin', pw: hashPw(pw), day: 5, overrides: {}, seen: {}, notes: '', applied: {}, active: true, ver: 1 });
   save();
   console.log(`\n  Usuário admin criado.\n  login: admin\n  senha: ${pw}\n  (defina ADMIN_PASSWORD para escolher a senha antes do primeiro start)\n`);
 }
@@ -74,7 +78,7 @@ function visible(user, doc) {
   const ov = user.overrides[doc.id];
   if (ov === 'deny') return false;
   if (ov === 'allow') return true;
-  if (doc.adminOnly) return false;
+  if (doc.adminOnly || doc.branch) return false;
   return doc.day <= user.day;
 }
 const meta = (d) => ({ id: d.id, day: d.day, type: d.type, source: d.source, title: d.title });
@@ -99,6 +103,72 @@ function grade(ans) {
 // ------------------------------------------------------------------ rotas
 const routes = [];
 const route = (method, re, admin, fn) => routes.push({ method, re, admin, fn });
+
+// ------------------------------------------------------------------ ramificações (só o admin vê)
+const ruleById = (id) => db.rules.find((r) => r.id === id);
+function condMatch(acts, c) {
+  return acts.some((a) => a.action === c.a && a.day <= (c.by ?? 99) && (!c.t || String(c.t).split('|').some((t) => norm(a.target).includes(norm(t)))));
+}
+function whenMatch(acts, w) {
+  w = w || {};
+  return (w.all || []).every((c) => condMatch(acts, c)) && (!(w.any || []).length || w.any.some((c) => condMatch(acts, c))) && !(w.none || []).some((c) => condMatch(acts, c));
+}
+function branchState(u) {
+  const acts = db.actions.filter((a) => a.userId === u.id);
+  const rules = db.rules.filter((r) => r.enabled !== false);
+  const terms = rules.filter((r) => r.terminal).sort((a, b) => a.priority - b.priority);
+  const locked = terms.find((r) => u.applied[r.id]);
+  const nextTerm = locked ? null : terms.find((r) => r.applyFrom <= u.day && whenMatch(acts, r.when));
+  const provisional = terms.find((r) => whenMatch(acts, r.when));
+  const pathNow = locked || nextTerm || null;
+  const items = rules.map((r) => {
+    const matched = whenMatch(acts, r.when); const applied = !!u.applied[r.id]; let eligible = false;
+    if (!applied && matched && r.applyFrom <= u.day) eligible = r.terminal ? r === nextTerm : !(r.notPaths || []).includes(pathNow && pathNow.id);
+    return { id: r.id, matched, applied, eligible, appliedInfo: u.applied[r.id] ? { at: u.applied[r.id].at, by: u.applied[r.id].by } : null };
+  });
+  const path = locked || nextTerm || provisional || null;
+  return { acts, items, path: path ? { id: path.id, title: path.title, final: !!locked, ready: !!nextTerm, provisional: !locked && !nextTerm } : null };
+}
+function applyRule(u, r, by) {
+  if (u.applied[r.id]) return;
+  const prev = {}; const set = (id, val) => { if (!db.docs.some((d) => d.id === id)) return; if (!(id in prev)) prev[id] = u.overrides[id] || null; u.overrides[id] = val; };
+  const ef = r.effect || {};
+  (ef.deny || []).forEach((id) => set(id, 'deny'));
+  if (ef.denyMatch) { const m = ef.denyMatch; db.docs.filter((d) => !d.branch && !d.adminOnly && d.day >= (m.minDay || 1) && (!m.types || m.types.includes(d.type)) && (!m.tags || m.tags.includes(d.tag))).forEach((d) => set(d.id, 'deny')); }
+  (ef.allow || []).forEach((id) => set(id, 'allow'));
+  u.applied[r.id] = { at: Date.now(), by, prev };
+}
+function undoRule(u, id) {
+  const a = u.applied[id]; if (!a) return;
+  for (const [d, p] of Object.entries(a.prev)) { if (p) u.overrides[d] = p; else delete u.overrides[d]; }
+  delete u.applied[id];
+}
+function runAuto(u) {
+  if (!db.settings.auto || u.role === 'admin') return;
+  let st = branchState(u); const t = st.items.find((i) => i.eligible && ruleById(i.id).terminal);
+  if (t) applyRule(u, ruleById(t.id), 'auto');
+  st = branchState(u); st.items.filter((i) => i.eligible).forEach((i) => applyRule(u, ruleById(i.id), 'auto'));
+}
+const actionMeta = (id) => ACTIONS.find((a) => a.id === id);
+function addAction(u, body, by) {
+  const m = actionMeta(body.action); if (!m) return null;
+  const day = by === 'admin' && body.day !== undefined ? clampDay(body.day, 1) : Math.max(1, u.day);
+  const a = { id: uid(), userId: u.id, username: u.username, action: m.id, target: String(body.target || '').slice(0, 120), note: String(body.note || '').slice(0, 300), day, at: Date.now(), by };
+  db.actions.push(a); runAuto(u); save(); return a;
+}
+const validRule = (r) => r && typeof r.id === 'string' && /^[\w-]{3,60}$/.test(r.id) && typeof r.title === 'string' && r.when && typeof r.when === 'object' && r.effect && typeof r.effect === 'object' && Number.isInteger(r.applyFrom) && r.applyFrom >= 1 && r.applyFrom <= 5
+  && ['all', 'any', 'none'].every((k) => !r.when[k] || (Array.isArray(r.when[k]) && r.when[k].every((c) => c && actionMeta(c.a))))
+  && ['allow', 'deny'].every((k) => !r.effect[k] || (Array.isArray(r.effect[k]) && r.effect[k].every((x) => typeof x === 'string')));
+
+route('GET', /^\/api\/actions$/, 'any', (req, res, b, m, ip, u) => send(res, 200, { catalog: ACTIONS.map((a) => ({ id: a.id, group: a.group, label: a.label, target: a.target || '' })), groups: GROUPS, mine: db.actions.filter((a) => a.userId === u.id).map((a) => ({ id: a.id, action: a.action, target: a.target, note: a.note, day: a.day, at: a.at })).reverse() }));
+route('POST', /^\/api\/actions$/, 'any', (req, res, body, m, ip, u) => {
+  if (u.role === 'admin') return send(res, 400, { error: 'Use a tela do usuário para registrar ações em nome de alguém.' });
+  const mt = actionMeta(body.action); if (!mt) return send(res, 400, { error: 'Ação inválida.' });
+  if (mt.target && !String(body.target || '').trim()) return send(res, 400, { error: 'Informe o alvo da ação (' + mt.target + ').' });
+  if (u.day < 1) return send(res, 400, { error: 'Nenhum dia liberado ainda.' });
+  const a = addAction(u, body, 'player'); send(res, 200, { id: a.id, day: a.day });
+});
+
 const pubUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, day: u.day, active: u.active });
 
 route('POST', /^\/api\/login$/, null, (req, res, body, _m, ip) => {
@@ -155,8 +225,9 @@ route('POST', /^\/api\/submission$/, 'any', (req, res, body, m, ip, u) => {
 
 // ---- admin
 route('GET', /^\/api\/admin\/state$/, 'admin', (req, res) => send(res, 200, {
-  users: db.users.map((u) => ({ ...pubUser(u), overrides: u.overrides, seenCount: Object.keys(u.seen).length })),
-  docs: db.docs.map((d) => ({ ...meta(d), tag: d.tag, adminOnly: !!d.adminOnly, size: d.body.length })),
+  users: db.users.map((u) => ({ ...pubUser(u), overrides: u.overrides, seenCount: Object.keys(u.seen).length, branch: u.role === 'admin' ? null : branchState(u) })),
+  docs: db.docs.map((d) => ({ ...meta(d), tag: d.tag, adminOnly: !!d.adminOnly, branch: !!d.branch, size: d.body.length })),
+  branches: { settings: db.settings, rules: db.rules, actions: ACTIONS, groups: GROUPS },
   requests: db.requests.slice().reverse(),
   submissions: db.submissions.slice().reverse(),
   form: FORM,
@@ -171,12 +242,12 @@ route('POST', /^\/api\/admin\/users$/, 'admin', (req, res, body) => {
   if (db.users.some((u) => u.username === username)) return send(res, 400, { error: 'Usuário já existe.' });
   const pw = String(body.password || '') || crypto.randomBytes(7).toString('base64url');
   if (pw.length < 8) return send(res, 400, { error: 'Senha com pelo menos 8 caracteres.' });
-  const u = { id: uid(), username, name: String(body.name || username).slice(0, 80), role: 'player', pw: hashPw(pw), day: clampDay(body.day ?? 1), overrides: {}, seen: {}, notes: '', active: true, ver: 1 };
+  const u = { id: uid(), username, name: String(body.name || username).slice(0, 80), role: 'player', pw: hashPw(pw), day: clampDay(body.day ?? 1), overrides: {}, seen: {}, notes: '', applied: {}, active: true, ver: 1 };
   db.users.push(u); save(); send(res, 200, { ...pubUser(u), password: pw });
 });
 route('PATCH', /^\/api\/admin\/users\/(\w+)$/, 'admin', (req, res, body, m, ip, me) => {
   const u = db.users.find((x) => x.id === m[1]); if (!u) return send(res, 404, { error: 'não encontrado' });
-  if (body.day !== undefined) u.day = clampDay(body.day);
+  if (body.day !== undefined) { u.day = clampDay(body.day); runAuto(u); }
   if (body.name !== undefined) u.name = String(body.name).slice(0, 80);
   if (body.active !== undefined) { if (u.id === me.id) return send(res, 400, { error: 'Você não pode desativar a si mesmo.' }); u.active = !!body.active; u.ver++; }
   let newPw;
@@ -192,7 +263,7 @@ route('POST', /^\/api\/admin\/bulk$/, 'admin', (req, res, body) => {
   const ids = Array.isArray(body.userIds) ? body.userIds : [];
   const targets = db.users.filter((u) => ids.includes(u.id));
   for (const u of targets) {
-    if (body.day !== undefined) u.day = clampDay(body.day);
+    if (body.day !== undefined) { u.day = clampDay(body.day); runAuto(u); }
     if (body.docId) {
       if (!db.docs.some((d) => d.id === body.docId)) return send(res, 400, { error: 'documento inexistente' });
       if (body.mode === 'inherit') delete u.overrides[body.docId]; else if (body.mode === 'allow' || body.mode === 'deny') u.overrides[body.docId] = body.mode;
@@ -205,7 +276,7 @@ route('POST', /^\/api\/admin\/docs$/, 'admin', (req, res, body) => {
   if (!/^[\w-]{3,60}$/.test(id)) return send(res, 400, { error: 'ID: 3 a 60 caracteres (letras, números, hífen).' });
   const type = ['news', 'evidence', 'memo', 'social', 'image'].includes(body.type) ? body.type : 'memo';
   const cur = db.docs.find((d) => d.id === id);
-  const d = { id, day: clampDay(body.day ?? 1, 1), type, source: String(body.source || '').slice(0, 120), title: String(body.title || id).slice(0, 200), tag: String(body.tag || 'context').slice(0, 20), adminOnly: !!body.adminOnly, body: String(body.body || '').slice(0, 500000) };
+  const d = { id, day: clampDay(body.day ?? 1, 1), type, source: String(body.source || '').slice(0, 120), title: String(body.title || id).slice(0, 200), tag: String(body.tag || 'context').slice(0, 20), adminOnly: !!body.adminOnly, branch: !!body.branch, body: String(body.body || '').slice(0, 500000) };
   if (cur) Object.assign(cur, d); else db.docs.push(d);
   save(); send(res, 200, meta(d));
 });
@@ -222,6 +293,25 @@ route('POST', /^\/api\/admin\/requests\/(\w+)$/, 'admin', (req, res, body, m) =>
 route('POST', /^\/api\/admin\/submissions\/(\w+)$/, 'admin', (req, res, body, m) => {
   const s = db.submissions.find((x) => x.id === m[1]); if (!s) return send(res, 404, { error: 'não encontrado' });
   s.revealed = !!body.revealed; save(); send(res, 200, {});
+});
+
+route('POST', /^\/api\/admin\/users\/(\w+)\/actions$/, 'admin', (req, res, body, m) => {
+  const u = db.users.find((x) => x.id === m[1]); if (!u) return send(res, 404, { error: 'não encontrado' });
+  const a = addAction(u, body, 'admin'); if (!a) return send(res, 400, { error: 'Ação inválida.' }); send(res, 200, a);
+});
+route('DELETE', /^\/api\/admin\/actions\/(\w+)$/, 'admin', (req, res, b, m) => {
+  const a = db.actions.find((x) => x.id === m[1]); db.actions = db.actions.filter((x) => x.id !== m[1]); save(); send(res, 200, { user: a && a.userId });
+});
+route('POST', /^\/api\/admin\/users\/(\w+)\/branches\/([\w-]+)$/, 'admin', (req, res, body, m) => {
+  const u = db.users.find((x) => x.id === m[1]); const r = ruleById(m[2]); if (!u || !r) return send(res, 404, { error: 'não encontrado' });
+  if (body.op === 'undo') undoRule(u, r.id); else applyRule(u, r, 'admin');
+  save(); send(res, 200, {});
+});
+route('PUT', /^\/api\/admin\/branch-settings$/, 'admin', (req, res, body) => { db.settings.auto = !!body.auto; if (db.settings.auto) db.users.forEach(runAuto); save(); send(res, 200, db.settings); });
+route('PUT', /^\/api\/admin\/rules\/([\w-]+)$/, 'admin', (req, res, body, m) => {
+  const i = db.rules.findIndex((r) => r.id === m[1]); if (i < 0) return send(res, 404, { error: 'não encontrado' });
+  if (!validRule(body) || body.id !== m[1]) return send(res, 400, { error: 'Regra inválida: confira id, title, when (ações do catálogo), effect e applyFrom (1 a 5).' });
+  db.rules[i] = body; save(); send(res, 200, {});
 });
 function clampDay(v, min = 0) { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(5, n)) : min; }
 
