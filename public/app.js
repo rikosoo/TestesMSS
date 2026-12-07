@@ -78,21 +78,27 @@ function renderLog(body) {
   const count = h('span', { class: 'mut' });
   const box = h('div', { class: 'log' });
   const els = lines.map((t) => { const d = h('div', { class: 'ln' + (t.startsWith('#') ? ' cm' : '') }); d.dataset.t = t; d.textContent = t; box.append(d); return d; });
-  const inp = h('input', { type: 'text', placeholder: 'Filtrar linhas (ex.: jsilva, 4688, 198.51.100)…' });
+  const inp = h('input', { type: 'text', placeholder: 'Filtrar: termos separados por espaço (todos), a|b (qualquer), -termo (excluir). Ex.: 4624 -svc_ 10.20.30' });
   const only = h('input', { type: 'checkbox', checked: true });
+  let timer = null;
+  function parse(q) { return q.toLowerCase().split(/\s+/).filter(Boolean).map((t) => (t.startsWith('-') && t.length > 1 ? { neg: true, alts: [t.slice(1)] } : { neg: false, alts: t.split('|').filter(Boolean) })); }
   function apply() {
-    const q = inp.value.toLowerCase(); let n = 0;
+    const terms = parse(inp.value); const pos = terms.filter((x) => !x.neg).flatMap((x) => x.alts).filter(Boolean); let n = 0;
     els.forEach((d) => {
-      const t = d.dataset.t; const hit = !q || t.toLowerCase().includes(q);
+      const lo = d.dataset.t.toLowerCase();
+      const hit = terms.every((x) => (x.neg ? !x.alts.some((a) => lo.includes(a)) : x.alts.some((a) => lo.includes(a))));
       d.classList.toggle('hide', !hit && only.checked);
-      d.textContent = '';
-      if (q && hit) { const lo = t.toLowerCase(); let p = 0, k; while ((k = lo.indexOf(q, p)) >= 0) { d.append(t.slice(p, k), h('mark', null, t.slice(k, k + q.length))); p = k + q.length; } d.append(t.slice(p)); }
-      else d.textContent = t;
+      const t = d.dataset.t; d.textContent = '';
+      if (terms.length && hit && pos.length) {
+        const marks = []; pos.forEach((a) => { let p = 0, k; while ((k = lo.indexOf(a, p)) >= 0) { marks.push([k, k + a.length]); p = k + a.length; } });
+        marks.sort((x, y) => x[0] - y[0]); let p = 0;
+        marks.forEach(([a, b]) => { if (a < p) return; d.append(t.slice(p, a), h('mark', null, t.slice(a, b))); p = b; }); d.append(t.slice(p));
+      } else d.textContent = t;
       if (hit) n++;
     });
-    count.textContent = q ? `${n} de ${lines.length} linhas` : `${lines.length} linhas`;
+    count.textContent = terms.length ? `${n} de ${lines.length} linhas` : `${lines.length} linhas`;
   }
-  inp.addEventListener('input', apply); only.addEventListener('change', apply); apply();
+  inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 150); }); only.addEventListener('change', apply); apply();
   return h('div', null, h('div', { class: 'toolbar' }, inp, h('label', { class: 'chk' }, only, 'só linhas que casam'), count), box);
 }
 function renderSocial(body) {
@@ -160,6 +166,10 @@ function renderReport(r) {
     h('div', { class: 'card' }, h('h3', null, 'Linha do tempo: atacante e equipe'), h('p', { class: 'mut' }, 'Uma ação do Dia N tem efeito ao fim da rodada, então só impede o que acontece a partir do Dia N+1.'), tl),
     h('div', { class: 'card' }, h('h3', null, 'Decisões da equipe'), r.assessments.length ? h('table', null, h('tr', null, ['Decisão', 'Avaliação', 'Por quê'].map((x) => h('th', null, x))),
       r.assessments.map((a) => h('tr', null, h('td', null, a.label + (a.target ? ` (${a.target})` : '')), h('td', { class: ST[a.status][0] }, ST[a.status][1] + (a.day ? ` (Dia ${a.day})` : '') + (a.status === 'missed' && a.window ? ` · janela ideal até o Dia ${a.window}` : a.status === 'late-ok' ? ` · ideal até o Dia ${a.window}` : '')), h('td', { class: 'mut' }, a.why)))) : h('p', { class: 'mut' }, 'Nenhuma decisão para avaliar.')),
+    r.decoy && h('div', { class: 'card' }, h('h3', null, 'Pista falsa: o agente do CRM'),
+      h('p', null, 'O feed de IOCs e a offense 1033 apontavam para wks-com-0066 e 203.0.113.88. Era o agente SalesPortal (CAB-2291), ativo desde 15/10, antes de qualquer ataque, e o IP era um indicador antigo reatribuído.'),
+      h('p', { class: r.decoy.acted ? 'bad' : r.decoy.opened ? 'warn' : 'mut' }, r.decoy.acted ? 'A equipe agiu contra o CRM legítimo: custo de um dia de vendas e foco desviado.' : r.decoy.opened ? `A equipe analisou o material (${r.decoy.opened}/${r.decoy.total}) mas não agiu contra o CRM. Boa checagem.` : 'A equipe não chegou a abrir esse material.')),
+    r.comms && r.comms.length ? h('div', { class: 'card' }, h('h3', null, 'Comunicação de crise'), h('table', null, r.comms.map((c) => h('tr', null, h('td', null, c.title), h('td', { class: c.score >= 70 ? 'ok' : c.score >= 40 ? 'warn' : 'bad' }, c.score + '/100'), h('td', { class: 'mut' }, c.note || ''))))) : null,
     h('div', { class: 'card' }, h('h3', null, 'Pistas que levavam ao atacante real'), h('table', null, h('tr', null, ['Material', 'Situação', 'O que mostrava'].map((x) => h('th', null, x))),
       r.clues.map((c) => h('tr', null, h('td', null, c.title), h('td', { class: c.state === 'aberto' ? 'ok' : c.state === 'não aberto' ? 'bad' : 'mut' }, c.state), h('td', { class: 'mut' }, c.why))))),
     r.scoreDetail && h('div', { class: 'card' }, h('h3', null, 'Resposta final: pontuação por item'), h('table', null, r.scoreDetail.map((d) => h('tr', null, h('td', { class: d.ok ? 'ok' : d.points < 0 ? 'bad' : 'mut' }, d.ok ? '✔' : d.points < 0 ? '✖' : '–'), h('td', null, d.label), h('td', null, `${d.points}/${d.max}`))))),
@@ -184,11 +194,13 @@ async function renderPlayer() {
     me.reportReleased && h('a', { href: '#/report', class: view === 'report' ? 'on' : '' }, '📄 Relatório final'),
     h('a', { href: '#/actions', class: view === 'actions' ? 'on' : '' }, 'Ações de resposta'),
     h('a', { href: '#/notes', class: view === 'notes' ? 'on' : '' }, 'Caderno de anotações'),
+    me.day >= 3 && h('a', { href: '#/comm', class: view === 'comm' ? 'on' : '' }, 'Comunicação de crise'),
     h('a', { href: '#/answer', class: view === 'answer' ? 'on' : '' }, 'Resposta final'),
     days.map((day) => [h('h3', null, 'Dia ' + day), docs.filter((d) => d.day === day).map((d) => h('a', { href: '#/doc/' + d.id, class: view === 'doc' && arg === d.id ? 'on' : '' }, !d.seen && h('span', { class: 'dot' }), d.title, h('small', null, `${TYPE[d.type]} · ${d.source}`)))]));
   let main;
   if (view === 'doc') { const d = await api('GET', '/api/docs/' + arg).catch(() => null); main = d ? docView(d) : h('p', null, 'Documento indisponível.'); }
   else if (view === 'req') main = await requestsView();
+  else if (view === 'comm') main = await commView();
   else if (view === 'notes') main = await notesView();
   else if (view === 'actions') main = await actionsView();
   else if (view === 'report') main = await reportView().catch((e) => h('p', null, e.message));
@@ -281,6 +293,40 @@ function adminGuide() {
     }));
 }
 
+// ------------------------------------------------------------ comunicação de crise
+async function commView() {
+  const kinds = await api('GET', '/api/comms');
+  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Comunicação de crise'), h('p', { class: 'mut' }, 'Em um incidente real, comunicar bem é parte da resposta. Escreva a mensagem para cada público com o que você sabe hoje. Pode reenviar quantas vezes quiser: vale a última versão. O facilitador avalia.')),
+    kinds.map((k) => {
+      const t = h('textarea', { rows: 12, placeholder: 'Escreva a mensagem aqui…' }); t.value = k.mine ? k.mine.text : '';
+      const cnt = h('span', { class: 'mut' }); const upd = () => { cnt.textContent = (t.value.trim() ? t.value.trim().split(/\s+/).length : 0) + ' palavras'; }; t.addEventListener('input', upd); upd();
+      const g = k.mine && k.mine.grade;
+      return h('div', { class: 'card' }, h('h3', null, k.title), h('div', { class: 'mut' }, 'Destinatário: ' + k.to), h('p', null, k.prompt), h('p', { class: 'mut' }, 'Dicas: ' + k.tips), t,
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => { await api('POST', '/api/comms', { kind: k.id, text: t.value }); toast('Mensagem enviada.'); renderPlayer(); }) }, k.mine ? 'Enviar nova versão' : 'Enviar'), cnt, k.mine && h('span', { class: 'mut' }, `Última versão: ${fmt(k.mine.at)} (${k.mine.versions} enviada(s))`)),
+        g && h('div', { class: 'card' }, h('h4', null, `Avaliação do facilitador: ${g.score}/100`), g.note && h('p', null, g.note),
+          h('ul', null, g.hits.map((x) => h('li', { class: x.ok ? 'ok' : 'bad' }, (x.ok ? '✔ ' : '✖ ') + x.label)), g.flags.map((f) => h('li', { class: 'bad' }, '⚠ ' + f))),
+          h('details', null, h('summary', { class: 'mut' }, 'Ver um exemplo de boa mensagem'), h('pre', { class: 'log' }, g.model))));
+    }));
+}
+function adminComms() {
+  const box = h('div', null, h('p', { class: 'mut' }, 'Carregando…'));
+  api('GET', '/api/admin/comms').then((d) => {
+    if (!d.items.length) return box.replaceChildren(h('p', { class: 'mut' }, 'Nenhuma comunicação enviada ainda. Os jogadores escrevem em "Comunicação de crise" (Dia 3 em diante).'));
+    box.replaceChildren(...d.items.map((c) => {
+      const k = d.kinds.find((x) => x.id === c.kind); const g = c.grade || { checked: [], flags: [], note: '', revealed: false, score: null };
+      const chk = (list, cur) => list.map((r) => { const i = h('input', { type: 'checkbox', checked: cur.includes(r.id) }); i.dataset.id = r.id; return h('label', { class: 'chk' }, i, `${r.label} (${r.weight > 0 ? '+' : ''}${r.weight})`); });
+      const rub = chk(k.rubric, g.checked); const fl = chk(k.flags, g.flags); const note = h('textarea', { rows: 2, placeholder: 'Comentário para a equipe (opcional)' }); note.value = g.note || '';
+      const rev = h('input', { type: 'checkbox', checked: g.revealed });
+      const ids = (els) => els.map((l) => l.querySelector('input')).filter((i) => i.checked).map((i) => i.dataset.id);
+      return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, c.username), h('span', { class: 'badge' }, k.title), h('span', { class: 'mut' }, `${fmt(c.at)} · ${c.versions} versão(ões)`), h('span', { class: 'grow' }), g.score != null && h('b', { class: g.score >= 70 ? 'ok' : g.score >= 40 ? 'warn' : 'bad' }, g.score + '/100')),
+        h('pre', { class: 'log' }, c.text), h('div', { class: 'cols' }, h('div', null, h('h4', null, 'Rubrica'), rub), h('div', null, h('h4', null, 'Alertas'), fl)), note,
+        h('div', { class: 'row' }, h('label', { class: 'chk' }, rev, 'nota visível ao jogador'), h('button', { class: 'primary small', onclick: guard(async () => { const r = await api('POST', '/api/admin/comms/' + c.id, { checked: ids(rub), flags: ids(fl), note: note.value, revealed: rev.checked }); toast('Avaliação salva: ' + r.score + '/100'); adm = null; renderAdmin(); }) }, 'Salvar avaliação'),
+          h('details', null, h('summary', { class: 'mut' }, 'Exemplo de boa mensagem'), h('pre', { class: 'log' }, k.model))));
+    }));
+  }).catch(() => {});
+  return box;
+}
+
 // ------------------------------------------------------------ admin: painel ao vivo
 function adminLive() {
   const box = h('div', null, h('p', { class: 'mut' }, 'Carregando…'));
@@ -292,11 +338,11 @@ function adminLive() {
         h('p', { class: 'mut' }, 'Atualiza a cada 8 s. Cada trilha mostra quantos documentos daquela trilha a equipe já abriu. A equipe que abriu o minerador e ainda não olhou a VPN aparece em destaque, com o botão de dica.'),
         h('p', null, `${d.rows.length} equipe(s) ativa(s) · ${d.pendingRequests} pedido(s) pendente(s)`)),
       h('div', { class: 'card' }, h('table', null,
-        h('thead', null, h('tr', null, ['Equipe', 'Dia', 'Minerador', 'VPN', 'Estação interna', 'Dados / backup', 'Não lidos', 'Ações', 'Perfil', 'Parada há', ''].map((x) => h('th', null, x)))),
+        h('thead', null, h('tr', null, ['Equipe', 'Dia', 'Minerador', 'VPN', 'Estação interna', 'Dados / backup', 'Pista falsa', 'Não lidos', 'Ações', 'Perfil', 'Parada há', ''].map((x) => h('th', null, x)))),
         h('tbody', null, rows.map((r) => h('tr', { class: r.nudge && !r.nudge.sent ? 'hot' : '' },
           h('td', null, h('b', null, r.username), r.pending ? h('span', { class: 'badge noise' }, ' ' + r.pending + ' pedido') : null),
           h('td', null, r.day + (r.wave < 9 ? '·O' + r.wave : '')),
-          h('td', null, pill(r.sigN.miner, d.signals.miner, '')), h('td', null, pill(r.sigN.vpn, d.signals.vpn, '')), h('td', null, pill(r.sigN.pivot, d.signals.pivot, '')), h('td', null, pill(r.sigN.impact, d.signals.impact, '')),
+          h('td', null, pill(r.sigN.miner, d.signals.miner, '')), h('td', null, pill(r.sigN.vpn, d.signals.vpn, '')), h('td', null, pill(r.sigN.pivot, d.signals.pivot, '')), h('td', null, pill(r.sigN.impact, d.signals.impact, '')), h('td', null, pill(r.sigN.decoy, d.signals.decoy, '')),
           h('td', null, `${r.unseen}/${r.visible}`), h('td', null, r.actions),
           h('td', null, h('span', { class: 'badge ' + (r.tone === 'ok' ? 'path-final' : r.tone === 'bad' ? 'clue-b' : 'branch') }, r.profileLabel)),
           h('td', null, r.idleMin == null ? '—' : r.idleMin + ' min'),
@@ -407,8 +453,8 @@ async function renderAdmin() {
   if (reportFor) return adminReport();
   adm = await api('GET', '/api/admin/state');
   const pend = adm.requests.filter((r) => r.status === 'pendente').length;
-  const tabs = [['guide', 'Roteiro'], ['live', 'Ao vivo'], ['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
-  const views = { live: adminLive, guide: adminGuide, class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
+  const tabs = [['guide', 'Roteiro'], ['live', 'Ao vivo'], ['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['comms', 'Comunicação'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
+  const views = { comms: adminComms, live: adminLive, guide: adminGuide, class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
   shell(h('div', null, h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#', class: tab === k ? 'on' : '', onclick: (e) => { e.preventDefault(); tab = k; renderAdmin(); } }, l))), views[tab]()));
 }
 const dayOptions = (cur) => [0, 1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === cur }, d === 0 ? 'Nenhum' : 'Dia ' + d));

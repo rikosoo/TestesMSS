@@ -9,6 +9,7 @@ const PEOPLE = [
   { id: 'msp', name: 'Diego (plantão do MSP)', role: 'Provedor de serviços gerenciados do SOC', intro: 'Regras do SIEM, janelas de manutenção e integrações de log.' },
   { id: 'noc', name: 'Inês (NOC)', role: 'Monitoramento de infraestrutura', intro: 'Gráficos de CPU, disco, rede e disponibilidade.' },
   { id: 'sd', name: 'Lúcia (Service Desk)', role: 'Atendimento a usuários', intro: 'Chamados de usuários e o que foi instalado ou pedido.' },
+  { id: 'comercial', name: 'Beatriz Lemos (Comercial)', role: 'Diretora Comercial', intro: 'Ferramentas e rotina do Comercial.' },
   { id: 'gerente', name: 'Paulo Mendes (Logística)', role: 'Gerente de Logística', intro: 'Impacto no negócio e quem usa cada estação.' },
 ];
 
@@ -36,12 +37,19 @@ const ENTRIES = [
   { id: 'p-veeam', to: 'msp', day: 4, keys: ['veeam', 'integração', 'log source', 'backup'], title: 'O Veeam manda log para o QRadar?', answer: 'Não. O Veeam B&R nunca foi integrado ao QRadar, só ao Splunk. Por isso o SIEM não viu nada dele.', release: null },
   { id: 'p-phish', to: 'msp', day: 2, keys: ['phishing', 'e-mail', 'email', 'campanha'], title: 'Campanha de phishing do dia', answer: 'Foi uma campanha de "holerite" e "senha expirando". 79 destinatários em quarentena e 3 usuários receberam. Um clique foi tratado.', release: 'd2-shot-mail' },
 
+  { id: 'p-feed', to: 'msp', day: 2, keys: ['feed', 'ioc', '203.0.113.88', 'salesportal', 'silvercrm', '1033'], title: 'Confiança do feed de IOCs', answer: 'Os indicadores de confiança média são recomendação do fornecedor, e o MSP não valida um por um. Esse IP é de 2023. Quem decide bloquear é a Atlântica.', release: null },
+  { id: 'm-salesportal', to: 'marcos', day: 2, keys: ['salesportal', 'crm', 'wks-com-0066', 'tlemos'], title: 'SalesPortal / wks-com-0066', answer: 'Isso entrou depois que eu saí. Pergunta ao Comercial ou procura a mudança no CAB.', release: null },
+
   // ---- NOC
   { id: 'n-cpu', to: 'noc', day: 1, keys: ['cpu', 'jenkins', 'monitoramento', 'gráfico', 'desde'], title: 'Histórico de CPU do Jenkins', answer: 'A CPU subiu em 29/10 por volta das 09:15 e nunca mais baixou. Ninguém abriu chamado antes porque "build é pesado". Te mando o gráfico de 7 dias.', release: 'd1-shot-jenkins-cpu' },
 
   // ---- Service Desk
   { id: 's-inc4410', to: 'sd', day: 2, keys: ['inc-4410', 'ícone', 'anydesk', 'wks-log-0231', 'rsouza', 'rita'], title: 'Chamado INC-4410', answer: 'A Rita relatou que o ícone do AnyDesk apareceu na bandeja. Ela não tem privilégio de instalar. O suporte nunca instalou AnyDesk nessa máquina. Deixamos a estação ligada à noite para atualizações.', release: null },
   { id: 's-vpn', to: 'sd', day: 2, keys: ['vpn', 'token', 'mfa', 'relogin'], title: 'Chamados de VPN do dia', answer: 'Só reclamações de lentidão. Nenhum usuário relatou perda de acesso ou token inesperado.', release: null },
+
+  // ---- Comercial
+  { id: 'c-salesportal', to: 'comercial', day: 2, keys: ['salesportal', 'crm', 'wks-com-0066', 'tlemos', '203.0.113.88', 'beacon'], title: 'O que é o SalesPortal / wks-com-0066', answer: 'É o CRM novo do Comercial, aprovado pelo CAB em outubro (CAB-2291) e instalado pelo SCCM em 18 estações. Te mando a ficha de homologação.', release: 'd2-br-salesportal' },
+  { id: 'c-impacto', to: 'comercial', day: 2, keys: ['impacto', 'bloquear', 'isolar', 'crm', 'cliente'], title: 'Impacto de bloquear o CRM', answer: 'Sem o CRM, 18 pessoas não registram pedidos nem cotações. A Rede Verde cobra retorno hoje. Por favor, avisem antes.', release: null },
 
   // ---- Gerente de Logística
   { id: 'g-estacao', to: 'gerente', day: 2, keys: ['wks-log-0231', 'estação', 'rita', 'rsouza', 'usa'], title: 'Quem usa a wks-log-0231', answer: 'É da Rita Souza, no CD de Santos, das 8h às 18h. Ela emite os manifestos. Sem a máquina, ela fica parada.', release: null },

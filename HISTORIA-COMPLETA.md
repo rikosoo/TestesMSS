@@ -52,6 +52,7 @@ A Atlântica Logística (850 funcionários, 612 servidores e estações) está e
 - **uTorrent** em `wks-fin-0112`: PUP inofensivo (Info).
 - **IOC 192.0.2.250** citado em redes sociais: falso positivo.
 - **Backup legítimo** para 203.0.113.150: aparece ao lado da exfiltração real; a diferença é o destino nunca visto.
+- **PISTA FALSA CARA: agente do CRM** (`d2-ioc-feed`, offense 1033, `d2-beacon-dns`). A estação `wks-com-0066` (usuária `tlemos`) conversa a cada ~60 s com `crm-sync.salesportal.example` (203.0.113.88), que consta em um feed de IOCs de 2023 com confiança média. Parece beacon de C2, mas é o agente SalesPortal (CAB-2291), ativo desde **15/10**, antes de qualquer ataque, e assinado pelo fornecedor. Quem isola, bloqueia o IP ou desabilita a conta perde um dia de vendas (chamado `d3-br-chamado-comercial`) e conta como ação prejudicial. Quem olha a data da primeira ocorrência (15/10) e pergunta ao Comercial descobre. Respostas prontas: Comercial e MSP.
 
 ## 6. Em que dia dá para descobrir o quê
 
@@ -65,6 +66,8 @@ A Atlântica Logística (850 funcionários, 612 servidores e estações) está e
 
 ## 7. Dicas de condução
 
+- **Volume:** os logs principais têm de 1.000 a 2.800 linhas (o filtro aceita vários termos, `a|b` e `-termo`). A pergunta que separa quem acha de quem não acha é como filtrar.
+- **Comunicação de crise:** a partir do Dia 3 a equipe escreve ao Jurídico/DPO e à diretoria; a partir do Dia 4, a nota pública. Avalie na aba Comunicação.
 - Nunca diga que há "dois atacantes". Se perguntarem, devolva: "o que os logs mostram?".
 - Ligue o painel **Ao vivo** e observe quem abriu o minerador e quem abriu a VPN.
 - Envie a dica do dia só depois do tempo indicado no Roteiro.
@@ -90,7 +93,7 @@ A onda 1 sai às 10:00 e a onda 2 às 18:00. Entre as duas, a equipe pode **pedi
 
 ### Dia 1 · Terça, 03/11
 
-**Onda 1 · 10:00 (manhã)** — Passagem de turno, boletim, briefing, ticket do NOC, notícia do Log4Shell e detecções do Falcon.
+**Onda 1 · 10:00 (manhã)**: Passagem de turno, boletim, briefing, ticket do NOC, notícia do Log4Shell e detecções do Falcon.
 - `d1-boletim`: Boletim do Dia 1: terça-feira, 03/11
 - `d1-briefing`: Dossiê do caso — Atlântica Logística S.A.
 - `d1-catalogo`: Catálogo de fontes de log disponíveis
@@ -99,7 +102,7 @@ A onda 1 sai às 10:00 e a onda 2 às 18:00. Entre as duas, a equipe pode **pedi
 - `d1-passagem`: Passagem de turno: noite de 02/11 para 03/11
 - `d1-ticket`: INC0048213 — Alta CPU em jenkins-ci01
 
-**Onda 2 · 18:00 (tarde)** — Tweet do setor, ruído (Nessus), offenses do QRadar, firewall, Tomcat e o chamado do fornecedor do WMS.
+**Onda 2 · 18:00 (tarde)**: Tweet do setor, ruído (Nessus), offenses do QRadar, firewall, Tomcat e o chamado do fornecedor do WMS.
 - `d1-chamado-wms`: CHAMADO INC-4388: Fornecedor WMS pede que o Jenkins não seja desligado
 - `d1-fw-network`: FortiGate: tráfego de jenkins-ci01 e portas de mineração
 - `d1-nessus-schedule`: Calendário de varreduras do Nessus (novembro)
@@ -110,10 +113,11 @@ A onda 1 sai às 10:00 e a onda 2 às 18:00. Entre as duas, a equipe pode **pedi
 
 ### Dia 2 · Quarta, 04/11
 
-**Onda 1 · 10:00 (manhã)** — Passagem de turno, boletim, notícias e tweet do Citrix, diretório, offenses e o chamado da Logística.
+**Onda 1 · 10:00 (manhã)**: Passagem de turno, boletim, notícias e tweet do Citrix, diretório, offenses e o chamado da Logística.
 - `d2-boletim`: Boletim do Dia 2: quarta-feira, 04/11
 - `d2-chamado-logistica`: CHAMADO INC-4415: Gerente de Logística pede estabilidade da VPN
 - `d2-diretorio`: Diretório de contas relevantes e rotinas normais
+- `d2-ioc-feed`: Feed de IOCs recomendados para bloqueio (atualização 04/11 06:00)
 - `d2-news-citrix`: Citrix Bleed (CVE-2023-4966): sessões do NetScaler roubadas contornam MFA e alimentam ransomware
 - `d2-news-setor`: Setor logístico lidera ataques de ransomware no 3º trimestre; centros de distribuição são alvo
 - `d2-passagem`: Passagem de turno: noite de 03/11 para 04/11
@@ -121,8 +125,9 @@ A onda 1 sai às 10:00 e a onda 2 às 18:00. Entre as duas, a equipe pode **pedi
 - `d2-qradar-offenses`: Offenses abertas em 03/11 e 04/11
 - `d2-tw-citrix`: Timeline: pesquisadores discutem a CVE-2023-4966 (Citrix Bleed) e IOCs
 
-**Onda 2 · 18:00 (tarde)** — Janela do MSP, política de acesso remoto, logs de NetScaler, Windows e Falcon e o chamado do Financeiro (a folha).
+**Onda 2 · 18:00 (tarde)**: Janela do MSP, política de acesso remoto, logs de NetScaler, Windows e Falcon e o chamado do Financeiro (a folha).
 - `d2-anydesk-politica`: Política de ferramentas de acesso remoto autorizadas
+- `d2-beacon-dns`: Proxy: conexões periódicas de wks-com-0066 para crm-sync.salesportal.example (resumo por hora)
 - `d2-chamado-folha`: CHAMADO INC-4421: Financeiro pede liberação urgente da VPN para a folha
 - `d2-falcon-json`: Event search (JSON bruto): wks-log-0231, 03/11 02:15 a 02:50
 - `d2-falcon-processtree`: Telemetria de processos e rede: wks-log-0231
@@ -134,7 +139,7 @@ A onda 1 sai às 10:00 e a onda 2 às 18:00. Entre as duas, a equipe pode **pedi
 
 ### Dia 3 · Quinta, 05/11
 
-**Onda 1 · 10:00 (manhã)** — Passagem de turno, pressão da diretoria, CTI, detecções, offenses e o chamado do cliente.
+**Onda 1 · 10:00 (manhã)**: Passagem de turno, pressão da diretoria, CTI, detecções, offenses e o chamado do cliente.
 - `d3-boletim`: Boletim do Dia 3: quinta-feira, 05/11
 - `d3-chamado-cliente`: CHAMADO INC-4450: Cliente Rede Verde exige continuidade total
 - `d3-falcon-detections`: Detecções de 05/11 (estações e servidores)
@@ -146,7 +151,7 @@ A onda 1 sai às 10:00 e a onda 2 às 18:00. Entre as duas, a equipe pode **pedi
 - `d3-rh-desligamento`: Comunicado: desligamentos de outubro e desativação de contas
 - `d3-tw-empresa`: Timeline: menções à Atlântica Logística (04 e 05/11)
 
-**Onda 2 · 18:00 (tarde)** — Kerberos, saída de dados, eventos brutos, caça, prints e o chamado da usuária da estação.
+**Onda 2 · 18:00 (tarde)**: Kerberos, saída de dados, eventos brutos, caça, prints e o chamado da usuária da estação.
 - `d3-chamado-rsouza`: CHAMADO INC-4457: Usuária de Logística relata lentidão e ícone estranho
 - `d3-egress`: FortiGate: maiores volumes de saída (05/11 20:00 a 06/11 06:00)
 - `d3-kerberos`: Kerberos e logons no dc01 (05/11 02:00 a 04:00)
@@ -162,7 +167,7 @@ A onda 1 sai às 10:00 e a onda 2 às 18:00. Entre as duas, a equipe pode **pedi
 
 ### Dia 4 · Sexta, 06/11
 
-**Onda 1 · 10:00 (manhã)** — Passagem de turno, sala de crise, inteligência de ameaças, offenses, Falcon de madrugada e o aviso da Infra.
+**Onda 1 · 10:00 (manhã)**: Passagem de turno, sala de crise, inteligência de ameaças, offenses, Falcon de madrugada e o aviso da Infra.
 - `d4-boletim`: Boletim do Dia 4: sexta-feira, 06/11
 - `d4-chamado-ti`: CHAMADO INC-4480: Infra alerta sobre efeitos de rotacionar credenciais
 - `d4-falcon-destruct`: Detecções de 06/11 (madrugada): destruição de recuperação e adulteração do EDR
@@ -171,7 +176,7 @@ A onda 1 sai às 10:00 e a onda 2 às 18:00. Entre as duas, a equipe pode **pedi
 - `d4-tw-cti`: Timeline: grupo ObsidianTide e janela de detonação (06/11)
 - `d4-warroom`: Sala de crise — pauta de 06/11
 
-**Onda 2 · 18:00 (tarde)** — Veeam, GPO/SYSVOL, página do host e o chamado do CEO.
+**Onda 2 · 18:00 (tarde)**: Veeam, GPO/SYSVOL, página do host e o chamado do CEO.
 - `d4-chamado-ceo`: CHAMADO INC-4492: CEO exige aprovação antes de qualquer parada
 - `d4-gpo`: Active Directory: alterações de GPO e arquivos no SYSVOL (06/11)
 - `d4-shot-falcon-host`: Print: página do host wks-log-0231 (ação de contenção)
@@ -196,11 +201,12 @@ Os **chamados do negócio** criam o custo de conter (derrubar VPN, isolar estaç
 - `d4-chamado-ceo`: CHAMADO INC-4492: CEO exige aprovação antes de qualquer parada
 - `d4-chamado-ti`: CHAMADO INC-4480: Infra alerta sobre efeitos de rotacionar credenciais
 
-Consequências automáticas (liberadas pelas Ramificações quando a equipe toma a ação):
+Consequências liberadas pelas Ramificações quando a equipe toma a ação:
 
 - Encerrar todas as sessões VPN até o Dia 2 → `d3-br-chamado-vpn`
 - Isolar a estação de pivô até o Dia 3 → `d4-br-chamado-estacao`
 - Resetar a krbtgt até o Dia 3 → `d4-br-chamado-krbtgt`
+- Agir contra a pista falsa do CRM (wks-com-0066, tlemos ou 203.0.113.88) até o Dia 2 → `d3-br-chamado-comercial`
 
 ## 11. Quem a equipe pode consultar (respostas prontas)
 
@@ -224,6 +230,7 @@ Ex-analista de infraestrutura (saiu há 4 meses, atende por mensagem). Conhece a
 - **Processo de mudança de GPO** (a partir do Dia 4): Toda GPO nova passa por ticket e CAB, e a nossa convenção é o prefixo "GPO-". Se há uma sem prefixo e sem ticket, ninguém da equipe criou. Te mando o print da que está no domínio. *Libera: `d4-shot-gpo`.*
 - **Quando foi o último reset da krbtgt** (a partir do Dia 3): A krbtgt nunca foi resetada desde a migração do AD, em 2021.
 - **Por que o EDR está só em detecção na Logística** (a partir do Dia 3): O grupo da Logística ficou em detect-only por causa de um falso positivo com o cliente do WMS. Era para ser temporário.
+- **SalesPortal / wks-com-0066** (a partir do Dia 2): Isso entrou depois que eu saí. Pergunta ao Comercial ou procura a mudança no CAB.
 
 ### Camila Torres (RH)
 Recursos Humanos. Escalas, folgas, viagens e desligamentos.
@@ -239,6 +246,7 @@ Provedor de serviços gerenciados do SOC. Regras do SIEM, janelas de manutençã
 - **Janela de manutenção do MSP** (a partir do Dia 2): A janela foi de 00:30 a 03:00 de 04/11, para atualização de agentes do Falcon e QRadar. Os agentes reiniciaram entre 01:00 e 01:20. Não instalamos AnyDesk nem nada parecido.
 - **O Veeam manda log para o QRadar?** (a partir do Dia 4): Não. O Veeam B&R nunca foi integrado ao QRadar, só ao Splunk. Por isso o SIEM não viu nada dele.
 - **Campanha de phishing do dia** (a partir do Dia 2): Foi uma campanha de "holerite" e "senha expirando". 79 destinatários em quarentena e 3 usuários receberam. Um clique foi tratado. *Libera: `d2-shot-mail`.*
+- **Confiança do feed de IOCs** (a partir do Dia 2): Os indicadores de confiança média são recomendação do fornecedor, e o MSP não valida um por um. Esse IP é de 2023. Quem decide bloquear é a Atlântica.
 
 ### Inês (NOC)
 Monitoramento de infraestrutura. Gráficos de CPU, disco, rede e disponibilidade.
@@ -250,6 +258,12 @@ Atendimento a usuários. Chamados de usuários e o que foi instalado ou pedido.
 
 - **Chamado INC-4410** (a partir do Dia 2): A Rita relatou que o ícone do AnyDesk apareceu na bandeja. Ela não tem privilégio de instalar. O suporte nunca instalou AnyDesk nessa máquina. Deixamos a estação ligada à noite para atualizações.
 - **Chamados de VPN do dia** (a partir do Dia 2): Só reclamações de lentidão. Nenhum usuário relatou perda de acesso ou token inesperado.
+
+### Beatriz Lemos (Comercial)
+Diretora Comercial. Ferramentas e rotina do Comercial.
+
+- **O que é o SalesPortal / wks-com-0066** (a partir do Dia 2): É o CRM novo do Comercial, aprovado pelo CAB em outubro (CAB-2291) e instalado pelo SCCM em 18 estações. Te mando a ficha de homologação. *Libera: `d2-br-salesportal`.*
+- **Impacto de bloquear o CRM** (a partir do Dia 2): Sem o CRM, 18 pessoas não registram pedidos nem cotações. A Rede Verde cobra retorno hoje. Por favor, avisem antes.
 
 ### Paulo Mendes (Logística)
 Gerente de Logística. Impacto no negócio e quem usa cada estação.

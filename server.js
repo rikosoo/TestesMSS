@@ -9,6 +9,7 @@ const { ACTIONS, GROUPS, RULES } = require('./scenario/branches');
 const TL = require('./scenario/timeline');
 const { DAY_GUIDE, SIGNALS, NUDGES } = require('./scenario/guide');
 const NPC = require('./scenario/npc');
+const COMMS = require('./scenario/comms');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -38,7 +39,7 @@ function checkPw(pw, stored) {
 // Adiciona ao banco os documentos novos do cenário, sem sobrescrever edições nem recriar o que o admin apagou.
 function syncSeed() {
   db.deleted = db.deleted || []; let n = 0;
-  db.rules = db.rules || []; db.actions = db.actions || []; db.settings = db.settings || { auto: false };
+  db.rules = db.rules || []; db.actions = db.actions || []; db.comms = db.comms || []; db.settings = db.settings || { auto: false };
   db.users.forEach((u) => { u.applied = u.applied || {}; if (u.wave === undefined) u.wave = 9; });
   for (const r of RULES) if (!db.rules.some((x) => x.id === r.id)) { db.rules.push(JSON.parse(JSON.stringify(r))); n++; }
   for (const d of buildDocs()) if (!db.docs.some((x) => x.id === d.id) && !db.deleted.includes(d.id)) { db.docs.push(d); n++; }
@@ -47,7 +48,7 @@ function syncSeed() {
 function load() {
   if (fs.existsSync(DB_FILE)) { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); syncSeed(); return; }
   const pw = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
-  db = { secret: crypto.randomBytes(32).toString('hex'), users: [], docs: buildDocs(), requests: [], submissions: [], deleted: [], rules: JSON.parse(JSON.stringify(RULES)), actions: [], settings: { auto: false } };
+  db = { secret: crypto.randomBytes(32).toString('hex'), users: [], docs: buildDocs(), requests: [], submissions: [], deleted: [], rules: JSON.parse(JSON.stringify(RULES)), actions: [], comms: [], settings: { auto: false } };
   db.users.push({ id: uid(), username: 'admin', name: 'Facilitador', role: 'admin', pw: hashPw(pw), day: 5, overrides: {}, seen: {}, notes: '', applied: {}, active: true, ver: 1 });
   save();
   console.log(`\n  Usuário admin criado.\n  login: admin\n  senha: ${pw}\n  (defina ADMIN_PASSWORD para escolher a senha antes do primeiro start)\n`);
@@ -370,6 +371,8 @@ function buildReport(u, forPlayer) {
     path: st.path ? { title: st.path.title, final: st.path.final, summary: pathRule && pathRule.summary, impact: pathRule && pathRule.impact } : null,
     score: sub && (!forPlayer || sub.revealed) ? sub.score : null, scoreDetail: sub && (!forPlayer || sub.revealed) ? sub.detail : null,
     trails: trailsOf(acts), rows, assessments, clues, discussion: (pathRule ? TL.QUESTIONS[pathRule.id] || [] : []).concat(TL.GENERIC_Q),
+    decoy: { opened: SIGNALS.decoy.filter((id) => u.seen[id]).length, total: SIGNALS.decoy.length, acted: assessments.some((a) => a.status === 'bad' && /CRM|wks-com-0066|tlemos/.test(a.label)) },
+    comms: COMMS.KINDS.map((k) => { const c = latestComm(u.id, k.id); if (!c || !c.grade || (forPlayer && !c.grade.revealed)) return null; return { title: k.title, score: c.grade.score, note: c.grade.note }; }).filter(Boolean),
     stats: { actions: acts.length, cluesOpened: clues.filter((c) => c.state === 'aberto').length, cluesTotal: clues.length },
   };
   return out;
@@ -395,6 +398,34 @@ route('GET', /^\/api\/admin\/class$/, 'admin', (req, res) => {
     windows: [2, 3, 4].map((d) => ({ day: d, n: count((r) => r.ransomDay != null && r.ransomDay <= d), pct: pct(count((r) => r.ransomDay != null && r.ransomDay <= d)) })),
     clues: TL.CLUES.map((c) => { const k = count((r) => r.seen.includes(c.id)); const d = db.docs.find((x) => x.id === c.id); return { id: c.id, title: d ? d.title : c.id, why: c.why, n: k, pct: pct(k) }; }),
   });
+});
+
+// ---- comunicação de crise (a equipe escreve; o facilitador avalia com rubrica)
+const latestComm = (userId, kind) => db.comms.filter((c) => c.userId === userId && c.kind === kind).pop() || null;
+const commPub = (c) => c && ({ id: c.id, kind: c.kind, text: c.text, at: c.at, versions: db.comms.filter((x) => x.userId === c.userId && x.kind === c.kind).length,
+  grade: c.grade && c.grade.revealed ? { score: c.grade.score, note: c.grade.note, hits: COMMS.KINDS.find((k) => k.id === c.kind).rubric.map((r) => ({ label: r.label, ok: c.grade.checked.includes(r.id) })), flags: COMMS.KINDS.find((k) => k.id === c.kind).flags.filter((f) => c.grade.flags.includes(f.id)).map((f) => f.label), model: COMMS.KINDS.find((k) => k.id === c.kind).model } : null });
+route('GET', /^\/api\/comms$/, 'any', (req, res, b, m, ip, u) => {
+  const kinds = COMMS.KINDS.filter((k) => u.role === 'admin' || u.day >= k.from);
+  send(res, 200, kinds.map((k) => ({ id: k.id, title: k.title, to: k.to, prompt: k.prompt, tips: k.tips, mine: commPub(latestComm(u.id, k.id)) })));
+});
+route('POST', /^\/api\/comms$/, 'any', (req, res, body, m, ip, u) => {
+  const k = COMMS.KINDS.find((x) => x.id === body.kind);
+  if (!k || (u.role !== 'admin' && u.day < k.from)) return send(res, 400, { error: 'Comunicação indisponível.' });
+  const text = String(body.text || '').trim().slice(0, 8000);
+  if (text.length < 40) return send(res, 400, { error: 'Escreva a mensagem completa (mínimo de 40 caracteres).' });
+  db.comms.push({ id: uid(), userId: u.id, username: u.username, kind: k.id, text, at: Date.now(), day: u.day, grade: null }); save(); send(res, 200, {});
+});
+route('GET', /^\/api\/admin\/comms$/, 'admin', (req, res) => {
+  const latest = new Map(); db.comms.forEach((c) => latest.set(c.userId + c.kind, c));
+  send(res, 200, { kinds: COMMS.KINDS, items: [...latest.values()].sort((a, b) => b.at - a.at).map((c) => ({ ...c, versions: db.comms.filter((x) => x.userId === c.userId && x.kind === c.kind).length })) });
+});
+route('POST', /^\/api\/admin\/comms\/(\w+)$/, 'admin', (req, res, body, m) => {
+  const c = db.comms.find((x) => x.id === m[1]); if (!c) return send(res, 404, { error: 'não encontrado' });
+  const k = COMMS.KINDS.find((x) => x.id === c.kind);
+  const checked = (Array.isArray(body.checked) ? body.checked : []).filter((id) => k.rubric.some((r) => r.id === id));
+  const flags = (Array.isArray(body.flags) ? body.flags : []).filter((id) => k.flags.some((f) => f.id === id));
+  c.grade = { checked, flags, note: String(body.note || '').slice(0, 1500), revealed: !!body.revealed, score: COMMS.score(c.kind, { checked, flags }) };
+  save(); send(res, 200, c.grade);
 });
 
 // Painel ao vivo do facilitador: quem já abriu o quê (sem esperar o fim). Só admin.

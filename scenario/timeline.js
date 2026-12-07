@@ -48,6 +48,9 @@ const ASSESS = [
   { a: 'remediate_vuln', t: 'jenkins|log4j', kind: 'neutral', label: 'Tratar o minerador (jenkins-ci01)', why: 'Correto e necessário, mas não era a ameaça principal. O risco é achar que o incidente acabou.' },
   { a: 'isolate_host', t: 'jenkins', kind: 'neutral', label: 'Isolar o jenkins-ci01 (minerador)', why: 'Correto para o minerador, mas não contém o atacante real.' },
   { a: 'isolate_host', t: 'dc01|dc02|fs01|fs02|erp-db01|veeam01|ns-gw01', kind: 'bad', label: 'Isolar um servidor crítico', why: 'Derruba serviços e o atacante não está nesse host. Custo sem benefício.' },
+  { a: 'isolate_host', t: 'wks-com-0066|0066', kind: 'bad', label: 'Isolar wks-com-0066 (agente do CRM)', why: 'Pista falsa: o beacon é o agente SalesPortal (CAB-2291), ativo desde 15/10 e anterior ao ataque. Custa um dia de vendas e desvia o foco.' },
+  { a: 'block_ip', t: '203.0.113.88', kind: 'bad', label: 'Bloquear 203.0.113.88 (CRM legítimo)', why: 'IOC antigo de 2023 (IP reatribuído ao SalesPortal). Derruba o CRM do Comercial sem tocar no atacante.' },
+  { a: 'disable_account', t: 'tlemos', kind: 'bad', label: 'Desabilitar tlemos (usuária do CRM)', why: 'Conta legítima. A origem do beacon é o agente do CRM, não a usuária.' },
   { a: 'shutdown_all', kind: 'bad', label: 'Desligar servidores e VPN (parada geral)', why: 'Para a operação e a GPO continua no AD. Troca um risco por outro.' },
   { a: 'close_incident', kind: 'bad', label: 'Encerrar o incidente como resolvido', why: 'Só valeria com todos os atores erradicados; aqui o ransomware ainda estava ativo.' },
 ];

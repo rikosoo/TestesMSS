@@ -141,5 +141,23 @@ const ev2 = (rep, day, t) => rep.rows.find((r) => r.day === day).events.find((x)
   const bw = await mk('aluno10', 0); await call('POST', '/api/admin/bulk', { userIds: [bw.id], day: 3 }, A);
   await call('POST', '/api/admin/users/' + bw.id + '/actions', { action: 'kill_vpn_sessions', day: 2 }, A);
   assert((await call('GET', '/api/admin/state', null, A)).j.branches.rules.some((r) => r.id === 'cost-vpn-killed'));
+  // ---- volume de ruído, pista falsa e comunicação de crise
+  const big = (await call('GET', '/api/admin/docs/d2-netscaler', null, A)).j.body; assert(big.split('\n').length > 1200, 'log com volume');
+  assert((big.match(/198\.51\.100\.77/g) || []).length < 40, 'ruído não contém o IP do atacante');
+  assert((big.match(/session_id=18423/g) || []).length < 20, 'sessão do ataque continua rara');
+  const eg = (await call('GET', '/api/admin/docs/d3-egress', null, A)).j.body; assert(eg.includes('198.51.100.200'));
+  const dw = await mk('aluno11', 0); await call('POST', '/api/admin/bulk', { userIds: [dw.id], day: 2, wave: 1 }, A);
+  assert((await call('GET', '/api/docs', null, dw.ck)).j.some((d) => d.id === 'd2-ioc-feed'), 'feed na onda 1');
+  assert.equal((await call('GET', '/api/docs/d2-br-salesportal', null, dw.ck)).s, 404, 'ficha do CRM só sob pedido');
+  assert((await call('GET', '/api/admin/state', null, A)).j.branches.rules.some((r) => r.id === 'cost-decoy-acted'));
+  assert.equal((await call('POST', '/api/comms', { kind: 'diretoria', text: 'x'.repeat(80) }, dw.ck)).s, 400, 'comunicação só a partir do Dia 3');
+  await call('POST', '/api/admin/bulk', { userIds: [dw.id], day: 3 }, A);
+  assert.equal((await call('POST', '/api/comms', { kind: 'diretoria', text: 'curto' }, dw.ck)).s, 400);
+  assert.equal((await call('POST', '/api/comms', { kind: 'diretoria', text: 'Situação: acesso não autorizado em investigação. Decisão: autorizar a contenção até as 14h.' }, dw.ck)).s, 200);
+  const cml = (await call('GET', '/api/admin/comms', null, A)).j; const ci = cml.items.find((i) => i.username === 'aluno11');
+  const gr = (await call('POST', '/api/admin/comms/' + ci.id, { checked: ['situacao', 'decisao'], flags: ['jargao'], note: 'bom', revealed: false }, A)).j; assert.equal(gr.score, 25);
+  assert.equal((await call('GET', '/api/comms', null, dw.ck)).j.find((k) => k.id === 'diretoria').mine.grade, null, 'nota oculta até liberar');
+  await call('POST', '/api/admin/comms/' + ci.id, { checked: ['situacao', 'decisao'], flags: [], note: 'bom', revealed: true }, A);
+  assert.equal((await call('GET', '/api/comms', null, dw.ck)).j.find((k) => k.id === 'diretoria').mine.grade.score, 35);
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

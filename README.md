@@ -111,3 +111,11 @@ Os CVEs são reais; empresa, pessoas, hosts, grupo "ObsidianTide" e eventos são
 - **Chamados do negócio** (`*-chamado-*`) criam o custo de conter. Três consequências (`d3-br-chamado-vpn`, `d4-br-chamado-estacao`, `d4-br-chamado-krbtgt`) saem pelas Ramificações quando a equipe toma a ação.
 - **Consultas:** em "Consultas e pedidos" o jogador escolhe a plataforma ou uma pessoa (ex-TI, RH, MSP, NOC, Service Desk, Gerente). Em Pedidos o painel sugere resposta e a evidência que sai junto (`scenario/npc.js`).
 - Bancos antigos (`data/db.json`) mantêm as ondas antigas; apague o arquivo para recomeçar.
+
+## Volume, pista falsa e comunicação de crise
+
+- **Volume:** os logs principais têm de ~1.000 a ~2.800 linhas (`scenario/bulk.js` gera o ruído legítimo com um gerador próprio, sem tocar nos dados do ataque). O filtro do visualizador aceita vários termos (todos), `a|b` (qualquer) e `-termo` (excluir).
+- **Pista falsa cara:** `d2-ioc-feed`, offense 1033 e `d2-beacon-dns` apontam para `wks-com-0066`/`203.0.113.88` (agente de CRM legítimo, ativo desde 15/10). Agir contra ela vira ação "prejudicial" no relatório e libera o chamado `d3-br-chamado-comercial`. A verdade sai pela ficha `d2-br-salesportal` (peça ao Comercial).
+- **Comunicação de crise:** a partir do Dia 3 a equipe escreve para a diretoria e o Jurídico/DPO (nota pública no Dia 4). Aba **Comunicação** (admin): rubrica com pesos e alertas (`scenario/comms.js`), exemplo de boa mensagem e opção de mostrar a nota ao jogador. A nota entra no relatório final.
+- `node tools/gen-historia.js` regenera as seções 9 a 11 do `HISTORIA-COMPLETA.md`.
+- Bancos antigos (`data/db.json`) não recebem os logs novos com volume: apague o arquivo para recomeçar.

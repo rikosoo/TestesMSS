@@ -7,8 +7,8 @@ const WAVES = {
   'd1-boletim': 1, 'd1-briefing': 1, 'd1-catalogo': 1, 'd1-ticket': 1, 'd1-passagem': 1, 'd1-news-log4shell': 1, 'd1-falcon-detections': 1,
   'd1-tw-setor': 2, 'd1-news-noise': 2, 'd1-nessus-schedule': 2, 'd1-qradar-offenses': 2, 'd1-fw-network': 2, 'd1-tomcat-access': 2, 'd1-chamado-wms': 2,
   // Dia 2
-  'd2-boletim': 1, 'd2-passagem': 1, 'd2-diretorio': 1, 'd2-news-setor': 1, 'd2-news-citrix': 1, 'd2-tw-citrix': 1, 'd2-phish': 1, 'd2-qradar-offenses': 1, 'd2-chamado-logistica': 1,
-  'd2-msp-janela': 2, 'd2-anydesk-politica': 2, 'd2-rdp-bruteforce': 2, 'd2-netscaler': 2, 'd2-shot-splunk-vpn': 2, 'd2-wineventlog': 2, 'd2-falcon-json': 2, 'd2-falcon-processtree': 2, 'd2-chamado-folha': 2,
+  'd2-boletim': 1, 'd2-passagem': 1, 'd2-diretorio': 1, 'd2-news-setor': 1, 'd2-news-citrix': 1, 'd2-tw-citrix': 1, 'd2-phish': 1, 'd2-qradar-offenses': 1, 'd2-chamado-logistica': 1, 'd2-ioc-feed': 1,
+  'd2-msp-janela': 2, 'd2-anydesk-politica': 2, 'd2-rdp-bruteforce': 2, 'd2-netscaler': 2, 'd2-shot-splunk-vpn': 2, 'd2-wineventlog': 2, 'd2-falcon-json': 2, 'd2-falcon-processtree': 2, 'd2-chamado-folha': 2, 'd2-beacon-dns': 2,
   // Dia 3
   'd3-boletim': 1, 'd3-passagem': 1, 'd3-pressao': 1, 'd3-tw-empresa': 1, 'd3-news-obsidiantide': 1, 'd3-news-kaseya': 1, 'd3-rh-desligamento': 1, 'd3-falcon-detections': 1, 'd3-qradar-offenses': 1, 'd3-chamado-cliente': 1,
   'd3-sccm-powershell': 2, 'd3-pentest': 2, 'd3-pentest-fw': 2, 'd3-shot-falcon-detections': 2, 'd3-shot-qradar': 2, 'd3-kerberos': 2, 'd3-egress': 2, 'd3-qradar-events': 2, 'd3-splunk-hunt': 2, 'd3-shot-falcon-tree': 2, 'd3-shot-splunk-egress': 2, 'd3-chamado-rsouza': 2,
@@ -34,7 +34,7 @@ const DAY_GUIDE = [
     story: 'O RH confirma que o analista de Logística está de folga. A imprensa fala de uma vulnerabilidade em gateways VPN e de ataques ao setor logístico. O MSP fez manutenção de madrugada e o Service Desk viu um alerta de acesso remoto em uma estação de Logística. A diretoria pergunta se o Jenkins resolve tudo.',
     goal: 'Ligar os pontos: a sessão VPN reutilizada sem LOGIN, o RDP de madrugada para uma estação que não é do usuário, a máquina de origem com nome fora do padrão e o AnyDesk não homologado. Concluir que o problema vai além do Jenkins.',
     say: 'Mantenha só as informações: folga, notícias, manutenção do MSP. Não aponte o host nem a conta. Se perguntarem se há outro atacante, responda "o que os logs mostram?".',
-    hidden: ['Sessão 18423 reutilizada de 198.51.100.77 sem LOGIN', 'RDP de jsilva em wks-log-0231 às 02:19, a partir de DESKTOP-9QX2T1L', 'A janela do MSP (00:30 a 03:00) cobre o AnyDesk, mas a política e o memo mostram que não é do MSP', 'O IOC 192.0.2.250 citado nas redes é falso positivo'],
+    hidden: ['Sessão 18423 reutilizada de 198.51.100.77 sem LOGIN', 'RDP de jsilva em wks-log-0231 às 02:19, a partir de DESKTOP-9QX2T1L', 'A janela do MSP (00:30 a 03:00) cobre o AnyDesk, mas a política e o memo mostram que não é do MSP', 'O IOC 192.0.2.250 citado nas redes é falso positivo', 'Pista falsa cara: o feed do MSP e a offense 1033 apontam para wks-com-0066 / 203.0.113.88, que é o agente do CRM (homologado desde 15/10). Quem bloquear ou isolar paga o custo no Dia 3'],
     observe: ['Quem cruza a folga do jsilva com o horário do logon', 'Quem acredita que o AnyDesk foi do MSP', 'Quem bloqueia IPs sem isolar o host (leva à ramificação do IP bloqueado)', 'Quem aplica patch sem encerrar sessões'],
     hint: { id: 'd2-dica', when: 'Se em ~30 min ninguém abriu o log do NetScaler nem o de eventos do Windows.' },
     decisions: 'Janela decisiva: ações até o fim deste dia ainda impedem o roubo de credenciais. Isolar a estação, desabilitar a conta e encerrar todas as sessões do NetScaler levam à expulsão precoce.',
@@ -82,6 +82,7 @@ const SIGNALS = {
   miner: ['d1-falcon-detections', 'd1-fw-network', 'd1-tomcat-access', 'd1-news-log4shell', 'd1-shot-jenkins-cpu', 'd1-shot-jenkins-tree'],
   vpn: ['d1-qradar-offenses', 'd2-shot-qradar-1023', 'd2-netscaler', 'd2-shot-splunk-vpn', 'd2-shot-ns-sessions', 'd2-news-citrix', 'd2-tw-citrix'],
   pivot: ['d2-wineventlog', 'd2-falcon-json', 'd2-falcon-processtree', 'd2-shot-anydesk', 'd2-anydesk-politica', 'd3-kerberos', 'd3-shot-falcon-tree', 'd3-shot-ad-logons'],
+  decoy: ['d2-ioc-feed', 'd2-beacon-dns'],
   impact: ['d3-egress', 'd3-shot-splunk-egress', 'd4-veeam', 'd4-shot-veeam', 'd4-gpo', 'd4-shot-gpo', 'd4-shot-falcon-host'],
 };
 // Quando sugerir dica: dia da equipe -> o que falta olhar para a trilha real.

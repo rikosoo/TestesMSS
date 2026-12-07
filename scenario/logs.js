@@ -36,7 +36,10 @@ const wk = () => `wks-${pick(['log', 'fin', 'ti'])}-${pad(int(1, 320), 4)}`;
 const wkIp = () => `10.20.${pick([30, 31, 32])}.${int(2, 250)}`;
 const HOMEIPS = ['179.56.112.40', '189.12.77.130', '200.171.4.88', '177.43.210.9', '187.58.31.22', '191.32.8.140'];
 
+let CUR = null;
+const bulkFor = require('./bulk')({ spl, raw, iso, dstamp, tstamp, T, TO, pad, csvRow: (r) => r.map((x, i) => (i >= 6 ? '"' + String(x).replace(/"/g, '""') + '"' : x)).join(',') });
 function render(header, items, opts = {}) {
+  if (CUR) items = items.concat(bulkFor(CUR));
   const lines = items.slice().sort((a, b) => a.t - b.t).map((i) => i.line);
   return header.map((h) => '# ' + h).join('\n') + '\n\n' + (opts.pre ? opts.pre + '\n' : '') + lines.join('\n') + (opts.post ? '\n\n' + opts.post : '') + '\n';
 }
@@ -54,7 +57,7 @@ function benignLogons(host, t0, t1, n) {
 }
 
 const docs = [];
-const add = (id, day, source, title, tag, header, build) => docs.push({ id, day, type: 'evidence', source, title, tag, build: () => build(header) });
+const add = (id, day, source, title, tag, header, build) => docs.push({ id, day, type: 'evidence', source, title, tag, build: () => { CUR = id; try { return build(header); } finally { CUR = null; } } });
 
 // ---------------------------------------------------------------- DIA 1
 add('d1-falcon-detections', 1, 'CrowdStrike Falcon', 'Exportação de detecções (28/10 a 03/11)', 'clue-a', [
@@ -266,12 +269,13 @@ add('d2-qradar-offenses', 2, 'IBM QRadar', 'Offenses abertas em 03/11 e 04/11', 
     '1030  | Execução de PowerShell codificado por svc_sccm (terça)                    | 3   | várias estações           | 03/11 20:00 | 412   | FECHADA (SCCM autorizado)',
     '1031  | Brute force RDP de IPs externos                                           | 4   | múltiplos                 | 03/11 03:10 | 17220 | ABERTA (bloqueado no FortiGate)',
     '1032  | Comunicação com pool de mineração de criptomoedas (cont.)                  | 7   | 10.20.5.14 > 192.0.2.88   | 03/11 14:03 | 2488  | ABERTA (escalada para o P2)',
+    '1033  | Beaconing periódico para domínio presente em feed de ameaças              | 6   | wks-com-0066 > 203.0.113.88 | 04/11 06:02 | 1440  | ABERTA (aguardando análise)',
   ];
   return render(h, rows.map((x, i) => raw(i, x)), { pre: 'ID    | Descrição                                                                 | Mag | Origem                    | Início      | Eventos | Status' });
 });
 
 add('d2-rdp-bruteforce', 2, 'Splunk (network)', 'FortiGate: negações de RDP vindas da internet (amostra)', 'noise', [
-  'index=network sourcetype=fgt_traffic dstport=3389 action=deny earliest=11/02 latest=11/04 | amostra de 40 de 36.114 eventos',
+  'index=network sourcetype=fgt_traffic dstport=3389 action=deny earliest=11/02 latest=11/04 | amostra de 940 de 36.114 eventos',
 ], (h) => {
   const o = [];
   for (let i = 0; i < 40; i++) { const t = T(int(2, 4), int(0, 23), int(0, 59), int(0, 59)); o.push(raw(t, `date=${dstamp(t)} time=${tstamp(t)} devname=fw-edge01 srcip=192.0.2.${int(100, 250)} dstip=203.0.113.${int(11, 20)} dstport=3389 proto=6 action=deny policy="Deny-RDP-Inbound" countconn=${int(1, 40)}`)); }
@@ -313,7 +317,7 @@ add('d3-kerberos', 3, 'Splunk (wineventlog)', 'Kerberos e logons no dc01 (05/11 
 });
 
 add('d3-egress', 3, 'Splunk (network)', 'FortiGate: maiores volumes de saída (05/11 20:00 a 06/11 06:00)', 'core', [
-  'index=network sourcetype=fgt_traffic srcip=10.20.0.0/16 NOT dstip=10.20.0.0/16 earliest=11/05:20:00 latest=11/06:06:00 | sort -sentbyte | head 60',
+  'index=network sourcetype=fgt_traffic srcip=10.20.0.0/16 NOT dstip=10.20.0.0/16 earliest=11/05:20:00 latest=11/06:06:00 | amostra de fluxos',
 ], (h) => {
   const o = []; const GB = 1024 ** 3; let tot = 0;
   const f = (t, src, dst, dp, sent, rcvd, pol) => o.push(raw(t, `date=${dstamp(t)} time=${tstamp(t)} devname=fw-edge01 srcip=${src} dstip=${dst} dstport=${dp} proto=6 action=accept policy="${pol}" sentbyte=${sent} rcvdbyte=${rcvd} app="${dp === 443 ? 'HTTPS.BROWSER' : 'tcp/' + dp}"`));
@@ -502,6 +506,18 @@ add('d3-pentest-fw', 3, 'Splunk (network)', 'FortiGate: varredura de IP externo 
   const o = [];
   for (let i = 0; i < 36; i++) { const t = T(4, 14, 0) + Math.floor(R() * 5 * 3600000); const dp = pick([21, 22, 25, 80, 443, 3389, 8080, 8443]); const dst = pick(['203.0.113.10', '203.0.113.11', '203.0.113.12', '203.0.113.13', '203.0.113.14']); o.push(raw(t, `date=${dstamp(t)} time=${tstamp(t)} devname=fw-edge01 srcip=192.0.2.150 dstip=${dst} dstport=${dp} proto=6 action=${dp === 443 && dst === '203.0.113.10' ? 'accept' : 'deny'} policy="${dp === 443 && dst === '203.0.113.10' ? 'Publicacao-VPN' : 'Deny-Inbound'}"`)); }
   return render(h, o, { post: 'Resumo: 2.791 negados e 49 aceitos, todos HTTPS para 203.0.113.10 (página de login). Nenhuma requisição ao endpoint /oauth/idp e nenhum SessionId reutilizado.' });
+});
+
+// Pista falsa: agente de CRM legítimo que parece beacon de C2 (só mostra a verdade quem olha a data da primeira ocorrência).
+add('d2-beacon-dns', 2, 'Splunk (proxy)', 'Proxy: conexões periódicas de wks-com-0066 para crm-sync.salesportal.example (resumo por hora)', 'noise', [
+  'index=proxy host=px01 src=10.20.31.66 dest_domain=crm-sync.salesportal.example earliest=10/15 latest=11/04:08:00 | bin _time span=1h | stats count avg(interval) sum(bytes_out)',
+], (h) => {
+  const Rb = rng(424242); const o = [];
+  for (let t = Date.UTC(2026, 9, 15, 9, 0); t < Date.UTC(2026, 10, 4, 8, 0); t += 3600000) {
+    const hr = new Date(t).getUTCHours(); const cnt = hr >= 7 && hr <= 20 ? 58 + Math.floor(Rb() * 5) : 54 + Math.floor(Rb() * 4);
+    o.push(spl(t, 'px01', 'proxy:beacon_summary', { src: '10.20.31.66', host: 'wks-com-0066', user: 'tlemos', dest_domain: 'crm-sync.salesportal.example', dest_ip: '203.0.113.88', method: 'POST', count: cnt, avg_interval_s: 60 + Math.floor(Rb() * 4), bytes_out: 412 * cnt, ua: 'SalesPortal-Agent/2.4', process: 'SalesPortalSync.exe', signer: 'SalesPortal Inc', tls_issuer: 'DigiCert' }));
+  }
+  return render(h, o, { post: 'Nota: resumo agregado por hora (uma linha por hora). Primeira ocorrência na janela: 15/10 09:00.' });
 });
 
 module.exports = { docs };

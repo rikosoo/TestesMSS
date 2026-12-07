@@ -190,6 +190,13 @@ const RULES = [
     effect: { allow: ['d4-br-chamado-estacao'] },
   },
   {
+    id: 'cost-decoy-acted', applyFrom: 3, enabled: true,
+    title: 'Pista falsa: bloqueou o CRM legítimo',
+    summary: 'Agiu contra wks-com-0066, tlemos ou 203.0.113.88 até o dia 2. O Comercial perde o CRM e cobra a TI.',
+    when: { any: [{ a: 'isolate_host', t: 'wks-com-0066|0066', by: 2 }, { a: 'disable_account', t: 'tlemos', by: 2 }, { a: 'block_ip', t: '203.0.113.88', by: 2 }] },
+    effect: { allow: ['d3-br-chamado-comercial'] },
+  },
+  {
     id: 'cost-krbtgt-reset', applyFrom: 4, enabled: true,
     title: 'Custo: rotação de credenciais derruba jobs',
     summary: 'Resetou a krbtgt e rotacionou contas de serviço até o dia 3. Jobs do WMS e do SCCM falham.',
