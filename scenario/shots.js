@@ -110,4 +110,4 @@ const shots = [
   ['d3-shot-splunk-egress', 3, 'Splunk (print)', 'Print: maiores volumes de saída de dados', 'core', splunkBars],
   ['d4-shot-falcon-host', 4, 'CrowdStrike Falcon (print)', 'Print: página do host wks-log-0231 (ação de contenção)', 'core', falconHost],
 ];
-module.exports = { docs: shots.map(([id, day, source, title, tag, fn]) => ({ id, day, type: 'image', source, title, tag, adminOnly: false, branch: false, body: fn() })) };
+module.exports = { helpers: { esc, T, R, clip, wrap, table, SEV }, docs: shots.map(([id, day, source, title, tag, fn]) => ({ id, day, type: 'image', source, title, tag, adminOnly: false, branch: false, body: fn() })) };

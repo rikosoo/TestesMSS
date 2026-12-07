@@ -124,5 +124,13 @@ const ev2 = (rep, day, t) => rep.rows.find((r) => r.day === day).events.find((x)
   for (const leak of ['ransomware', 'detonação', 'secundário', 'wks-log-0231', 'jsilva', 'gpo', 'minerador']) assert(!txt.includes(leak), 'formulário não pode vazar: ' + leak);
   const guideTxt = JSON.stringify((await call('GET', '/api/docs/d1-briefing', null, w.ck)).j).toLowerCase(); assert(!guideTxt.includes('mais de uma atividade') && !guideTxt.includes('mais perigoso'));
   assert((await call('GET', '/api/admin/state', null, A)).j.guide.length === 5);
+  // ---- painel ao vivo e prints sob pedido
+  assert.equal((await call('GET', '/api/docs/d2-shot-ns-sessions', null, w.ck)).s, 404, 'print extra só sob pedido');
+  assert.equal((await call('GET', '/api/admin/live', null, w.ck)).s, 403, 'painel ao vivo é só admin');
+  await call('GET', '/api/docs/d1-falcon-detections', null, w.ck);
+  const live = (await call('GET', '/api/admin/live', null, A)).j; const lr = live.rows.find((r) => r.id === w.id);
+  assert(lr && lr.sigN.miner >= 1 && lr.sigN.vpn === 0, 'ao vivo mostra minerador aberto e VPN não');
+  await call('POST', '/api/admin/bulk', { userIds: [w.id], docId: 'd2-shot-ns-sessions', mode: 'allow' }, A);
+  assert.equal((await call('GET', '/api/docs/d2-shot-ns-sessions/image', null, w.ck)).s, 200, 'print liberado sob pedido');
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

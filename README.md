@@ -97,3 +97,9 @@ Os CVEs são reais; empresa, pessoas, hosts, grupo "ObsidianTide" e eventos são
 - **Dicas** (`d1-dica`…`d4-dica`): ocultas por padrão; envie quando a turma travar.
 - Ações e formulário de resposta só mostram opções a partir do dia em que fazem sentido (`from`).
 - Bancos existentes (`data/db.json`) não recebem textos alterados do seed: apague o arquivo para recomeçar ou edite no painel.
+
+## Painel ao vivo, prints sob pedido e história completa
+
+- Aba **Ao vivo** (só admin, atualiza a cada 8 s): por equipe, quantos documentos de cada trilha (minerador, VPN, estação interna, dados/backup) já foram abertos, ações, perfil, tempo parada e botão **Enviar dica** quando a equipe abriu o minerador e ainda não olhou a VPN.
+- **9 prints extras** (`*-shot-*` marcados como "print sob pedido") ficam ocultos; libere em **Pedidos** quando a equipe pedir aquela evidência.
+- `HISTORIA-COMPLETA.md` (e o doc admin `d5-historia-completa`): ataque fase a fase, evidências, ruído, dia da descoberta e lista de prints sob pedido. Não compartilhar com jogadores.

@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const { buildDocs, FORM } = require('./scenario');
 const { ACTIONS, GROUPS, RULES } = require('./scenario/branches');
 const TL = require('./scenario/timeline');
-const { DAY_GUIDE } = require('./scenario/guide');
+const { DAY_GUIDE, SIGNALS, NUDGES } = require('./scenario/guide');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -392,6 +392,26 @@ route('GET', /^\/api\/admin\/class$/, 'admin', (req, res) => {
     windows: [2, 3, 4].map((d) => ({ day: d, n: count((r) => r.ransomDay != null && r.ransomDay <= d), pct: pct(count((r) => r.ransomDay != null && r.ransomDay <= d)) })),
     clues: TL.CLUES.map((c) => { const k = count((r) => r.seen.includes(c.id)); const d = db.docs.find((x) => x.id === c.id); return { id: c.id, title: d ? d.title : c.id, why: c.why, n: k, pct: pct(k) }; }),
   });
+});
+
+// Painel ao vivo do facilitador: quem já abriu o quê (sem esperar o fim). Só admin.
+route('GET', /^\/api\/admin\/live$/, 'admin', (req, res) => {
+  const now = Date.now();
+  const players = db.users.filter((u) => u.role !== 'admin' && u.active);
+  const rows = players.map((u) => {
+    const sig = Object.fromEntries(Object.entries(SIGNALS).map(([k, ids]) => [k, ids.filter((id) => u.seen[id]).length + '/' + ids.length]));
+    const sigN = Object.fromEntries(Object.entries(SIGNALS).map(([k, ids]) => [k, ids.filter((id) => u.seen[id]).length]));
+    const st = branchState(u); const tr = trailsOf(st.acts);
+    const visibleDocs = db.docs.filter((d) => visible(u, d) || u.overrides[d.id] === 'allow');
+    const unseen = visibleDocs.filter((d) => !u.seen[d.id]).length;
+    const reqs = db.requests.filter((r) => r.userId === u.id);
+    const stamps = Object.values(u.seen).concat(reqs.map((r) => r.at), st.acts.map((a) => a.at || 0));
+    const last = stamps.length ? Math.max(...stamps) : null;
+    const n = NUDGES[u.day];
+    const nudge = n && sigN.miner > 0 && sigN[n.need] === 0 && tr.profile !== 'ransom-first' && tr.profile !== 'ransom-only' ? { text: n.text, hint: n.hint, sent: u.overrides[n.hint] === 'allow' } : null;
+    return { id: u.id, username: u.username, name: u.name, day: u.day, wave: u.wave ?? 9, signals: sig, sigN, unseen, visible: visibleDocs.length, pending: reqs.filter((r) => r.status === 'pendente').length, actions: st.acts.length, profile: tr.profile, profileLabel: tr.label, tone: tr.tone, lastAt: last, idleMin: last ? Math.round((now - last) / 60000) : null, nudge };
+  });
+  send(res, 200, { now, signals: Object.fromEntries(Object.entries(SIGNALS).map(([k, v]) => [k, v.length])), rows, pendingRequests: db.requests.filter((r) => r.status === 'pendente').length });
 });
 route('GET', /^\/api\/report$/, 'any', (req, res, b, m, ip, u) => { if (!u.reportReleased) return send(res, 404, { error: 'O relatório ainda não foi liberado pelo facilitador.' }); send(res, 200, buildReport(u, true)); });
 route('GET', /^\/api\/admin\/report\/(\w+)$/, 'admin', (req, res, b, m) => { const u = db.users.find((x) => x.id === m[1] && x.role !== 'admin'); if (!u) return send(res, 404, { error: 'não encontrado' }); send(res, 200, buildReport(u, false)); });

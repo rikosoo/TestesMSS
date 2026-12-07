@@ -278,6 +278,33 @@ function adminGuide() {
     }));
 }
 
+// ------------------------------------------------------------ admin: painel ao vivo
+function adminLive() {
+  const box = h('div', null, h('p', { class: 'mut' }, 'Carregando…'));
+  const draw = (d) => {
+    const pill = (n, tot, label) => h('span', { class: 'pill ' + (n ? 'on' : '') }, `${label} ${n}/${tot}`);
+    const rows = d.rows.slice().sort((a, b) => (b.nudge ? 1 : 0) - (a.nudge ? 1 : 0) || a.username.localeCompare(b.username));
+    box.replaceChildren(
+      h('div', { class: 'card' }, h('h2', null, 'Painel ao vivo (só você vê)'),
+        h('p', { class: 'mut' }, 'Atualiza a cada 8 s. Cada trilha mostra quantos documentos daquela trilha a equipe já abriu. A equipe que abriu o minerador e ainda não olhou a VPN aparece em destaque, com o botão de dica.'),
+        h('p', null, `${d.rows.length} equipe(s) ativa(s) · ${d.pendingRequests} pedido(s) pendente(s)`)),
+      h('div', { class: 'card' }, h('table', null,
+        h('thead', null, h('tr', null, ['Equipe', 'Dia', 'Minerador', 'VPN', 'Estação interna', 'Dados / backup', 'Não lidos', 'Ações', 'Perfil', 'Parada há', ''].map((x) => h('th', null, x)))),
+        h('tbody', null, rows.map((r) => h('tr', { class: r.nudge && !r.nudge.sent ? 'hot' : '' },
+          h('td', null, h('b', null, r.username), r.pending ? h('span', { class: 'badge noise' }, ' ' + r.pending + ' pedido') : null),
+          h('td', null, r.day + (r.wave < 9 ? '·O' + r.wave : '')),
+          h('td', null, pill(r.sigN.miner, d.signals.miner, '')), h('td', null, pill(r.sigN.vpn, d.signals.vpn, '')), h('td', null, pill(r.sigN.pivot, d.signals.pivot, '')), h('td', null, pill(r.sigN.impact, d.signals.impact, '')),
+          h('td', null, `${r.unseen}/${r.visible}`), h('td', null, r.actions),
+          h('td', null, h('span', { class: 'badge ' + (r.tone === 'ok' ? 'path-final' : r.tone === 'bad' ? 'clue-b' : 'branch') }, r.profileLabel)),
+          h('td', null, r.idleMin == null ? '—' : r.idleMin + ' min'),
+          h('td', null, r.nudge ? h('div', null, h('div', { class: 'mut' }, r.nudge.text), r.nudge.sent ? h('span', { class: 'badge path-final' }, 'dica enviada') : h('button', { class: 'small', onclick: guard(async () => { await api('POST', '/api/admin/bulk', { userIds: [r.id], docId: r.nudge.hint, mode: 'allow' }); toast('Dica enviada a ' + r.username); }) }, 'Enviar dica')) : null))))
+      )));
+  };
+  const load = () => api('GET', '/api/admin/live').then(draw).catch(() => {});
+  load(); liveTimer = setInterval(() => { if (tab !== 'live') clearInterval(liveTimer); else load(); }, 8000);
+  return box;
+}
+
 // ------------------------------------------------------------ admin: relatório da turma
 let classData = null;
 function adminClass() {
@@ -371,13 +398,14 @@ function adminBranches() {
 }
 
 // ------------------------------------------------------------ admin
-let adm = null; let selected = new Set(); let tab = 'guide';
+let liveTimer = null; let adm = null; let selected = new Set(); let tab = 'guide';
 async function renderAdmin() {
+  clearInterval(liveTimer);
   if (reportFor) return adminReport();
   adm = await api('GET', '/api/admin/state');
   const pend = adm.requests.filter((r) => r.status === 'pendente').length;
-  const tabs = [['guide', 'Roteiro'], ['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
-  const views = { guide: adminGuide, class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
+  const tabs = [['guide', 'Roteiro'], ['live', 'Ao vivo'], ['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
+  const views = { live: adminLive, guide: adminGuide, class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
   shell(h('div', null, h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#', class: tab === k ? 'on' : '', onclick: (e) => { e.preventDefault(); tab = k; renderAdmin(); } }, l))), views[tab]()));
 }
 const dayOptions = (cur) => [0, 1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === cur }, d === 0 ? 'Nenhum' : 'Dia ' + d));
@@ -421,7 +449,7 @@ function userDocs(u) {
 function adminDocs() {
   return h('div', null, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => editDoc(null) }, 'Novo documento'), h('span', { class: 'mut' }, 'Rótulos (núcleo, pista, ruído) só aparecem para você.')),
     h('div', { class: 'card' }, h('table', null, h('tr', null, ['Dia', 'Tipo', 'Rótulo', 'Título', ''].map((x) => h('th', null, x))),
-      adm.docs.map((d) => h('tr', null, h('td', null, d.branch || d.adminOnly ? d.day : `${d.day}·O${d.wave || 1}`), h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + (d.adminOnly ? 'adminonly' : d.branch ? 'branch' : d.tag) }, d.adminOnly ? 'só admin' : d.branch ? (d.tag === 'hint' ? 'dica' : 'ramificação') : (TAGS[d.tag] || d.tag))),
+      adm.docs.map((d) => h('tr', null, h('td', null, d.branch || d.adminOnly ? d.day : `${d.day}·O${d.wave || 1}`), h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + (d.adminOnly ? 'adminonly' : d.branch ? 'branch' : d.tag) }, d.adminOnly ? 'só admin' : d.branch ? (d.tag === 'hint' ? 'dica' : d.type === 'image' ? 'print sob pedido' : 'ramificação') : (TAGS[d.tag] || d.tag))),
         h('td', null, d.title, h('div', { class: 'mut' }, d.source)),
         h('td', null, h('div', { class: 'row' }, h('button', { class: 'small', onclick: guard(async () => { const x = await api('GET', '/api/admin/docs/' + d.id); modal(x.title, docView(x)); }) }, 'Ver'), h('button', { class: 'small', onclick: guard(async () => editDoc(await api('GET', '/api/admin/docs/' + d.id))) }, 'Editar'),
           h('button', { class: 'small danger', onclick: guard(async () => { if (confirm('Excluir "' + d.title + '"?')) { await api('DELETE', '/api/admin/docs/' + d.id); renderAdmin(); } }) }, 'Excluir'))))))));

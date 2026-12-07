@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { docs: logDocs } = require('./logs');
 const { docs: shotDocs } = require('./shots');
+const { docs: extraDocs } = require('./shots_extra');
 const { WAVES } = require('./guide');
 
 function parseMd(file) {
@@ -18,7 +19,7 @@ function buildDocs() {
   const dir = path.join(__dirname, 'docs');
   const md = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => parseMd(path.join(dir, f)));
   const ev = logDocs.map((d) => ({ id: d.id, day: d.day, type: 'evidence', source: d.source, title: d.title, tag: d.tag, adminOnly: false, branch: false, body: d.build() }));
-  return md.concat(ev, shotDocs).map((d) => ({ ...d, wave: WAVES[d.id] || 1 })).sort((a, b) => a.day - b.day || a.id.localeCompare(b.id));
+  return md.concat(ev, shotDocs, extraDocs).map((d) => ({ ...d, wave: WAVES[d.id] || 1 })).sort((a, b) => a.day - b.day || a.id.localeCompare(b.id));
 }
 
 // Gabarito e formulário da resposta final

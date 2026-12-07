@@ -80,3 +80,19 @@ const DAY_GUIDE = [
 ];
 
 module.exports = { WAVES, DAY_GUIDE };
+
+// Sinais para o painel ao vivo: quais documentos mostram cada trilha. Só o facilitador vê isto.
+const SIGNALS = {
+  miner: ['d1-falcon-detections', 'd1-fw-network', 'd1-tomcat-access', 'd1-news-log4shell', 'd1-shot-jenkins-cpu', 'd1-shot-jenkins-tree'],
+  vpn: ['d1-qradar-offenses', 'd2-shot-qradar-1023', 'd2-netscaler', 'd2-shot-splunk-vpn', 'd2-shot-ns-sessions', 'd2-news-citrix', 'd2-tw-citrix'],
+  pivot: ['d2-wineventlog', 'd2-falcon-json', 'd2-falcon-processtree', 'd2-shot-anydesk', 'd2-anydesk-politica', 'd3-kerberos', 'd3-shot-falcon-tree', 'd3-shot-ad-logons'],
+  impact: ['d3-egress', 'd3-shot-splunk-egress', 'd4-veeam', 'd4-shot-veeam', 'd4-gpo', 'd4-shot-gpo', 'd4-shot-falcon-host'],
+};
+// Quando sugerir dica: dia da equipe -> o que falta olhar para a trilha real.
+const NUDGES = {
+  1: { need: 'vpn', hint: 'd1-dica', text: 'Já leu o alerta do minerador, mas não abriu o QRadar (offense 1023 de VPN).' },
+  2: { need: 'pivot', hint: 'd2-dica', text: 'Viu a VPN, mas não abriu os logs da estação interna (WinEventLog / Falcon).' },
+  3: { need: 'impact', hint: 'd3-dica', text: 'Ainda não abriu a saída de dados (egress) nem os prints do Splunk.' },
+  4: { need: 'impact', hint: 'd4-dica', text: 'Não abriu o Veeam nem a GPO.' },
+};
+module.exports.SIGNALS = SIGNALS; module.exports.NUDGES = NUDGES;
