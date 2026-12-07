@@ -24,9 +24,9 @@ Fundada em 1987 em Santos (SP). 1.850 colaboradores, 3 centros de distribuição
 - Segurança: CrowdStrike Falcon em estações e servidores, Splunk (Windows, firewall, proxy, NetScaler), QRadar do MSP NortelTI (SOC L1 24x7), FortiGate de borda, Nessus semanal, SCCM para patches.
 
 ## Como funciona o exercício
-Você faz parte do time de resposta a incidentes. A cada dia chegam novos materiais: logs, alertas, notícias e comunicados internos. **Nem tudo é relevante.** Há mais de uma atividade maliciosa no ambiente.
+Você faz parte do time de resposta a incidentes. A cada dia chegam novos materiais: logs, alertas, notícias e comunicados internos. **Nem tudo é relevante.**
 
-Objetivo: descobrir quem é o atacante mais perigoso, como ele entrou, o que já fez e qual será o próximo passo, e **cortar o acesso dele antes que seja tarde**.
+Objetivo: entender o que está acontecendo no ambiente, avaliar o impacto no negócio, decidir o que fazer a cada dia e agir antes que o dano aumente.
 
 Use *Solicitar evidência* para pedir fontes de log (veja o Catálogo de fontes). Quando tiver conclusões, envie a *Resposta final*. Todos os horários estão em BRT (UTC-3).
 

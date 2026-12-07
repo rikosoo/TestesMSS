@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { buildDocs, FORM } = require('./scenario');
 const { ACTIONS, GROUPS, RULES } = require('./scenario/branches');
 const TL = require('./scenario/timeline');
+const { DAY_GUIDE } = require('./scenario/guide');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -37,7 +38,7 @@ function checkPw(pw, stored) {
 function syncSeed() {
   db.deleted = db.deleted || []; let n = 0;
   db.rules = db.rules || []; db.actions = db.actions || []; db.settings = db.settings || { auto: false };
-  db.users.forEach((u) => { u.applied = u.applied || {}; });
+  db.users.forEach((u) => { u.applied = u.applied || {}; if (u.wave === undefined) u.wave = 9; });
   for (const r of RULES) if (!db.rules.some((x) => x.id === r.id)) { db.rules.push(JSON.parse(JSON.stringify(r))); n++; }
   for (const d of buildDocs()) if (!db.docs.some((x) => x.id === d.id) && !db.deleted.includes(d.id)) { db.docs.push(d); n++; }
   if (n) { save(); console.log(`  ${n} documento(s) novo(s) do cenário adicionados.`); }
@@ -80,7 +81,8 @@ function visible(user, doc) {
   if (ov === 'deny') return false;
   if (ov === 'allow') return true;
   if (doc.adminOnly || doc.branch) return false;
-  return doc.day <= user.day;
+  if (doc.day < user.day) return true;
+  return doc.day === user.day && (doc.wave || 1) <= (user.wave ?? 9);
 }
 const meta = (d) => ({ id: d.id, day: d.day, type: d.type, source: d.source, title: d.title });
 const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -161,12 +163,13 @@ const validRule = (r) => r && typeof r.id === 'string' && /^[\w-]{3,60}$/.test(r
   && ['all', 'any', 'none'].every((k) => !r.when[k] || (Array.isArray(r.when[k]) && r.when[k].every((c) => c && actionMeta(c.a))))
   && ['allow', 'deny'].every((k) => !r.effect[k] || (Array.isArray(r.effect[k]) && r.effect[k].every((x) => typeof x === 'string')));
 
-route('GET', /^\/api\/actions$/, 'any', (req, res, b, m, ip, u) => send(res, 200, { catalog: ACTIONS.map((a) => ({ id: a.id, group: a.group, label: a.label, target: a.target || '' })), groups: GROUPS, mine: db.actions.filter((a) => a.userId === u.id).map((a) => ({ id: a.id, action: a.action, target: a.target, note: a.note, day: a.day, at: a.at })).reverse() }));
+route('GET', /^\/api\/actions$/, 'any', (req, res, b, m, ip, u) => send(res, 200, { catalog: ACTIONS.filter((a) => (a.from || 1) <= u.day).map((a) => ({ id: a.id, group: a.group, label: a.label, target: a.target || '' })), groups: GROUPS, mine: db.actions.filter((a) => a.userId === u.id).map((a) => ({ id: a.id, action: a.action, target: a.target, note: a.note, day: a.day, at: a.at })).reverse() }));
 route('POST', /^\/api\/actions$/, 'any', (req, res, body, m, ip, u) => {
   if (u.role === 'admin') return send(res, 400, { error: 'Use a tela do usuário para registrar ações em nome de alguém.' });
   const mt = actionMeta(body.action); if (!mt) return send(res, 400, { error: 'Ação inválida.' });
   if (mt.target && !String(body.target || '').trim()) return send(res, 400, { error: 'Informe o alvo da ação (' + mt.target + ').' });
   if (u.day < 1) return send(res, 400, { error: 'Nenhum dia liberado ainda.' });
+  if ((mt.from || 1) > u.day) return send(res, 400, { error: 'Ação ainda não disponível.' });
   const a = addAction(u, body, 'player'); send(res, 200, { id: a.id, day: a.day });
 });
 
@@ -182,7 +185,7 @@ route('POST', /^\/api\/login$/, null, (req, res, body, _m, ip) => {
 });
 route('POST', /^\/api\/logout$/, null, (req, res) => { res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); send(res, 200, {}); });
 route('GET', /^\/api\/me$/, 'any', (req, res, b, m, ip, u) => send(res, 200, pubUser(u)));
-route('GET', /^\/api\/form$/, 'any', (req, res) => send(res, 200, { fields: FORM.fields.map((f) => ({ id: f.id, label: f.label })), containment: FORM.containment.map((c) => ({ id: c.id, label: c.label })) }));
+route('GET', /^\/api\/form$/, 'any', (req, res, b, m, ip, u) => send(res, 200, { fields: FORM.fields.map((f) => ({ id: f.id, label: f.label })), containment: FORM.containment.filter((c) => (c.from || 1) <= u.day).map((c) => ({ id: c.id, label: c.label })) }));
 
 route('GET', /^\/api\/docs$/, 'any', (req, res, b, m, ip, u) => send(res, 200, db.docs.filter((d) => visible(u, d)).map((d) => ({ ...meta(d), seen: !!u.seen[d.id] }))));
 route('GET', /^\/api\/docs\/([\w-]+)$/, 'any', (req, res, b, m, ip, u) => {
@@ -226,8 +229,9 @@ route('POST', /^\/api\/submission$/, 'any', (req, res, body, m, ip, u) => {
 
 // ---- admin
 route('GET', /^\/api\/admin\/state$/, 'admin', (req, res) => send(res, 200, {
-  users: db.users.map((u) => ({ ...pubUser(u), overrides: u.overrides, seenCount: Object.keys(u.seen).length, branch: u.role === 'admin' ? null : branchState(u) })),
-  docs: db.docs.map((d) => ({ ...meta(d), tag: d.tag, adminOnly: !!d.adminOnly, branch: !!d.branch, size: d.body.length })),
+  users: db.users.map((u) => ({ ...pubUser(u), wave: u.wave ?? 9, overrides: u.overrides, seenCount: Object.keys(u.seen).length, branch: u.role === 'admin' ? null : branchState(u) })),
+  docs: db.docs.map((d) => ({ ...meta(d), tag: d.tag, adminOnly: !!d.adminOnly, branch: !!d.branch, wave: d.wave || 1, size: d.body.length })),
+  guide: DAY_GUIDE,
   branches: { settings: db.settings, rules: db.rules, actions: ACTIONS, groups: GROUPS },
   requests: db.requests.slice().reverse(),
   submissions: db.submissions.slice().reverse(),
@@ -243,12 +247,13 @@ route('POST', /^\/api\/admin\/users$/, 'admin', (req, res, body) => {
   if (db.users.some((u) => u.username === username)) return send(res, 400, { error: 'Usuário já existe.' });
   const pw = String(body.password || '') || crypto.randomBytes(7).toString('base64url');
   if (pw.length < 8) return send(res, 400, { error: 'Senha com pelo menos 8 caracteres.' });
-  const u = { id: uid(), username, name: String(body.name || username).slice(0, 80), role: 'player', pw: hashPw(pw), day: clampDay(body.day ?? 1), overrides: {}, seen: {}, notes: '', applied: {}, active: true, ver: 1 };
+  const u = { id: uid(), username, name: String(body.name || username).slice(0, 80), role: 'player', pw: hashPw(pw), day: clampDay(body.day ?? 1), overrides: {}, seen: {}, notes: '', applied: {}, wave: 9, active: true, ver: 1 };
   db.users.push(u); save(); send(res, 200, { ...pubUser(u), password: pw });
 });
 route('PATCH', /^\/api\/admin\/users\/(\w+)$/, 'admin', (req, res, body, m, ip, me) => {
   const u = db.users.find((x) => x.id === m[1]); if (!u) return send(res, 404, { error: 'não encontrado' });
-  if (body.day !== undefined) { u.day = clampDay(body.day); runAuto(u); }
+  if (body.day !== undefined) { u.day = clampDay(body.day); u.wave = body.wave === undefined ? 9 : clampWave(body.wave); runAuto(u); }
+  else if (body.wave !== undefined) u.wave = clampWave(body.wave);
   if (body.name !== undefined) u.name = String(body.name).slice(0, 80);
   if (body.active !== undefined) { if (u.id === me.id) return send(res, 400, { error: 'Você não pode desativar a si mesmo.' }); u.active = !!body.active; u.ver++; }
   let newPw;
@@ -264,7 +269,8 @@ route('POST', /^\/api\/admin\/bulk$/, 'admin', (req, res, body) => {
   const ids = Array.isArray(body.userIds) ? body.userIds : [];
   const targets = db.users.filter((u) => ids.includes(u.id));
   for (const u of targets) {
-    if (body.day !== undefined) { u.day = clampDay(body.day); runAuto(u); }
+    if (body.day !== undefined) { u.day = clampDay(body.day); u.wave = body.wave === undefined ? 9 : clampWave(body.wave); runAuto(u); }
+    else if (body.wave !== undefined) u.wave = clampWave(body.wave);
     if (body.docId) {
       if (!db.docs.some((d) => d.id === body.docId)) return send(res, 400, { error: 'documento inexistente' });
       if (body.mode === 'inherit') delete u.overrides[body.docId]; else if (body.mode === 'allow' || body.mode === 'deny') u.overrides[body.docId] = body.mode;
@@ -277,7 +283,7 @@ route('POST', /^\/api\/admin\/docs$/, 'admin', (req, res, body) => {
   if (!/^[\w-]{3,60}$/.test(id)) return send(res, 400, { error: 'ID: 3 a 60 caracteres (letras, números, hífen).' });
   const type = ['news', 'evidence', 'memo', 'social', 'image'].includes(body.type) ? body.type : 'memo';
   const cur = db.docs.find((d) => d.id === id);
-  const d = { id, day: clampDay(body.day ?? 1, 1), type, source: String(body.source || '').slice(0, 120), title: String(body.title || id).slice(0, 200), tag: String(body.tag || 'context').slice(0, 20), adminOnly: !!body.adminOnly, branch: !!body.branch, body: String(body.body || '').slice(0, 500000) };
+  const d = { id, day: clampDay(body.day ?? 1, 1), type, source: String(body.source || '').slice(0, 120), title: String(body.title || id).slice(0, 200), tag: String(body.tag || 'context').slice(0, 20), adminOnly: !!body.adminOnly, branch: !!body.branch, wave: clampWave(body.wave ?? 1), body: String(body.body || '').slice(0, 500000) };
   if (cur) Object.assign(cur, d); else db.docs.push(d);
   save(); send(res, 200, meta(d));
 });
@@ -390,6 +396,7 @@ route('GET', /^\/api\/admin\/class$/, 'admin', (req, res) => {
 route('GET', /^\/api\/report$/, 'any', (req, res, b, m, ip, u) => { if (!u.reportReleased) return send(res, 404, { error: 'O relatório ainda não foi liberado pelo facilitador.' }); send(res, 200, buildReport(u, true)); });
 route('GET', /^\/api\/admin\/report\/(\w+)$/, 'admin', (req, res, b, m) => { const u = db.users.find((x) => x.id === m[1] && x.role !== 'admin'); if (!u) return send(res, 404, { error: 'não encontrado' }); send(res, 200, buildReport(u, false)); });
 route('POST', /^\/api\/admin\/users\/(\w+)\/report$/, 'admin', (req, res, body, m) => { const u = db.users.find((x) => x.id === m[1]); if (!u) return send(res, 404, { error: 'não encontrado' }); u.reportReleased = !!body.released; save(); send(res, 200, {}); });
+function clampWave(v) { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(1, Math.min(9, n)) : 9; }
 function clampDay(v, min = 0) { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(5, n)) : min; }
 
 // ------------------------------------------------------------------ HTTP

@@ -27,7 +27,7 @@ async function api(method, url, body) {
 }
 const fmt = (t) => new Date(t).toLocaleString('pt-BR');
 const TYPE = { evidence: 'Evidência', news: 'Notícia', memo: 'Comunicado', social: 'Redes sociais', image: 'Captura de tela' };
-const TAGS = { branch: 'ramificação', core: 'núcleo', 'clue-a': 'pista minerador', 'clue-b': 'pista ransomware', noise: 'ruído', context: 'contexto', outcome: 'desfecho', adminonly: 'só admin' };
+const TAGS = { hint: 'dica', branch: 'ramificação', core: 'núcleo', 'clue-a': 'pista minerador', 'clue-b': 'pista ransomware', noise: 'ruído', context: 'contexto', outcome: 'desfecho', adminonly: 'só admin' };
 function modal(title, content, wide) {
   const close = () => { $modal.textContent = ''; };
   $modal.textContent = '';
@@ -194,7 +194,7 @@ async function renderPlayer() {
   else if (view === 'report') main = await reportView().catch((e) => h('p', null, e.message));
   else if (view === 'answer') main = await answerView();
   else main = h('div', { class: 'card' }, h('h2', null, 'Bem-vindo(a) ao time de resposta'),
-    h('p', null, `Você tem acesso até o Dia ${me.day}. Comece pelo "Dossiê do caso" e pelo "Catálogo de fontes de log". Há mais de uma atividade maliciosa no ambiente, e nem tudo o que chega é relevante.`),
+    h('p', null, `Você tem acesso até o Dia ${me.day}. Comece pelo "Dossiê do caso" e pelo "Catálogo de fontes de log". Nem tudo o que chega é relevante, e o que parece mais urgente nem sempre é o mais importante.`),
     h('p', { class: 'mut' }, 'Use o filtro em cada log para seguir um usuário, host ou IP. Quando precisar de outra fonte, vá em "Solicitar evidência".'));
   shell(main, side);
 }
@@ -233,7 +233,7 @@ async function answerView() {
   const [form, prev] = await Promise.all([api('GET', '/api/form'), api('GET', '/api/submission')]);
   const a = (prev && prev.answers) || {}; const inputs = {};
   const checks = form.containment.map((c) => { const i = h('input', { type: 'checkbox', checked: (a.containment || []).includes(c.id) }); inputs[c.id] = i; return h('label', { class: 'chk' }, i, c.label); });
-  const notes = h('textarea', { placeholder: 'Resumo da linha do tempo, evidências e por que o atacante secundário não é a prioridade.' }); notes.value = a.notes || '';
+  const notes = h('textarea', { placeholder: 'Resumo da linha do tempo, evidências, hipóteses e o que foi descartado como ruído.' }); notes.value = a.notes || '';
   const fields = form.fields.map((f) => { const i = h('input', { value: a[f.id] || '' }); inputs[f.id] = i; return [h('label', null, f.label), i]; });
   return h('div', { class: 'card' }, h('h2', null, 'Resposta final'),
     h('p', { class: 'mut' }, prev ? `Última resposta enviada em ${fmt(prev.at)}. Você pode reenviar; vale a mais recente.` : 'Você pode reenviar quantas vezes quiser; vale a mais recente.'),
@@ -244,6 +244,38 @@ async function answerView() {
       form.fields.forEach((f) => { body[f.id] = inputs[f.id].value; });
       await api('POST', '/api/submission', body); toast('Resposta registrada.'); renderPlayer();
     }) }, 'Enviar resposta')));
+}
+
+// ------------------------------------------------------------ admin: roteiro por dia
+const waveOptions = (cur) => [9, 1, 2, 3].map((w) => h('option', { value: w, selected: w === cur }, w === 9 ? 'Todas as ondas' : 'Onda ' + w));
+function adminGuide() {
+  const players = adm.users.filter((u) => u.role !== 'admin' && u.active);
+  const ids = players.map((u) => u.id);
+  const release = guard(async (body, msg) => { if (!ids.length) throw new Error('Não há jogadores ativos.'); await api('POST', '/api/admin/bulk', { userIds: ids, ...body }); toast(msg + ' (' + ids.length + ' jogador(es))'); renderAdmin(); });
+  const dtag = (d) => d.tag === 'noise' ? h('span', { class: 'badge noise' }, 'ruído') : d.tag === 'core' ? h('span', { class: 'badge core' }, 'núcleo') : d.tag === 'clue-a' || d.tag === 'clue-b' ? h('span', { class: 'badge clue-b' }, 'pista') : null;
+  const docRow = (d) => h('div', { class: 'gdoc' }, h('span', { class: 'badge ' + d.type }, TYPE[d.type]), ' ', d.title, ' ', dtag(d));
+  const cur = (day) => { const at = players.filter((u) => u.day === day); return at.length ? `${at.length} jogador(es) neste dia` : ''; };
+  return h('div', null,
+    h('div', { class: 'card' }, h('h2', null, 'Roteiro do facilitador'),
+      h('p', null, 'Esta aba é só sua. Cada dia tem uma história (para você contar), o objetivo, as pistas escondidas e a ordem sugerida de liberação em três ondas. Os jogadores só recebem informações e nunca são avisados de que existe mais de um incidente.'),
+      h('p', { class: 'mut' }, 'Os botões liberam para todos os jogadores ativos. Para liberar só para algumas equipes, use a aba Usuários. Onda 1 = início da rodada, onda 2 = depois da primeira leitura, onda 3 = logs detalhados.')),
+    adm.guide.map((g) => {
+      const docs = adm.docs.filter((d) => d.day === g.day && !d.branch && !d.adminOnly);
+      const hint = g.hint && adm.docs.find((d) => d.id === g.hint.id);
+      return h('div', { class: 'card' },
+        h('div', { class: 'row' }, h('h3', { class: 'grow' }, `Dia ${g.day} · ${g.date} · ${g.title}`), h('span', { class: 'mut' }, cur(g.day))),
+        h('h4', null, 'História (para contar à turma)'), h('p', null, g.story),
+        h('h4', null, 'Objetivo da rodada'), h('p', null, g.goal),
+        h('p', { class: 'warn' }, '🎙 ' + g.say),
+        h('h4', null, 'Pistas escondidas (só você sabe)'), h('ul', null, g.hidden.map((x) => h('li', null, x))),
+        h('h4', null, 'Observe na sala'), h('ul', null, g.observe.map((x) => h('li', null, x))),
+        g.waves.length ? h('div', null, h('h4', null, 'Documentos por onda'),
+          g.waves.map((w) => h('div', { class: 'wave' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, `Onda ${w.n} · ${w.when}`), h('button', { class: 'small primary', onclick: () => release({ day: g.day, wave: w.n }, `Dia ${g.day}, onda ${w.n} liberada`) }, `Liberar Dia ${g.day} · onda ${w.n}`)),
+            h('div', { class: 'mut' }, w.note), docs.filter((d) => (d.wave || 1) === w.n).map(docRow))),
+          h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => release({ day: g.day }, `Dia ${g.day} liberado por inteiro`) }, `Liberar Dia ${g.day} inteiro`))) : h('p', { class: 'mut' }, 'O desfecho é liberado pela aba Ramificações.'),
+        hint && h('div', { class: 'wave' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Dica (opcional): ' + hint.title), h('button', { class: 'small', onclick: () => release({ docId: hint.id, mode: 'allow' }, 'Dica enviada') }, 'Enviar dica a todos')), h('div', { class: 'mut' }, 'Quando: ' + g.hint.when)),
+        h('p', { class: 'mut' }, g.decisions));
+    }));
 }
 
 // ------------------------------------------------------------ admin: relatório da turma
@@ -339,13 +371,13 @@ function adminBranches() {
 }
 
 // ------------------------------------------------------------ admin
-let adm = null; let selected = new Set(); let tab = 'users';
+let adm = null; let selected = new Set(); let tab = 'guide';
 async function renderAdmin() {
   if (reportFor) return adminReport();
   adm = await api('GET', '/api/admin/state');
   const pend = adm.requests.filter((r) => r.status === 'pendente').length;
-  const tabs = [['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
-  const views = { class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
+  const tabs = [['guide', 'Roteiro'], ['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
+  const views = { guide: adminGuide, class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
   shell(h('div', null, h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#', class: tab === k ? 'on' : '', onclick: (e) => { e.preventDefault(); tab = k; renderAdmin(); } }, l))), views[tab]()));
 }
 const dayOptions = (cur) => [0, 1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === cur }, d === 0 ? 'Nenhum' : 'Dia ' + d));
@@ -354,19 +386,19 @@ const docOptions = () => adm.docs.map((d) => h('option', { value: d.id }, `D${d.
 function adminUsers() {
   const players = adm.users;
   const nu = { username: h('input', { placeholder: 'usuário' }), name: h('input', { placeholder: 'nome (opcional)' }), password: h('input', { placeholder: 'senha (vazio = gerar)' }), day: h('select', null, dayOptions(1)) };
-  const bulkDay = h('select', null, dayOptions(1)); const bulkDoc = h('select', null, docOptions()); const bulkMode = h('select', null, h('option', { value: 'allow' }, 'Liberar'), h('option', { value: 'deny' }, 'Bloquear'), h('option', { value: 'inherit' }, 'Padrão (pelo dia)'));
+  const bulkDay = h('select', null, dayOptions(1)); const bulkWave = h('select', null, waveOptions(9)); const bulkDoc = h('select', null, docOptions()); const bulkMode = h('select', null, h('option', { value: 'allow' }, 'Liberar'), h('option', { value: 'deny' }, 'Bloquear'), h('option', { value: 'inherit' }, 'Padrão (pelo dia)'));
   const sel = () => [...selected];
   const needSel = () => { if (!selected.size) throw new Error('Selecione ao menos um usuário.'); };
   return h('div', null,
     h('div', { class: 'card' }, h('h3', null, 'Ações em lote (usuários selecionados)'), h('div', { class: 'row' },
-      h('span', null, 'Dia liberado:'), bulkDay, h('button', { onclick: guard(async () => { needSel(); await api('POST', '/api/admin/bulk', { userIds: sel(), day: Number(bulkDay.value) }); renderAdmin(); }) }, 'Aplicar dia'),
+      h('span', null, 'Dia liberado:'), bulkDay, bulkWave, h('button', { onclick: guard(async () => { needSel(); await api('POST', '/api/admin/bulk', { userIds: sel(), day: Number(bulkDay.value), wave: Number(bulkWave.value) }); renderAdmin(); }) }, 'Aplicar dia'),
       h('span', { class: 'mut' }, '|'), bulkMode, bulkDoc, h('button', { onclick: guard(async () => { needSel(); await api('POST', '/api/admin/bulk', { userIds: sel(), docId: bulkDoc.value, mode: bulkMode.value }); renderAdmin(); }) }, 'Aplicar ao documento'))),
     h('div', { class: 'card' }, h('table', null,
       h('tr', null, h('th', null, h('input', { type: 'checkbox', onchange: (e) => { selected = e.target.checked ? new Set(players.filter((u) => u.role !== 'admin').map((u) => u.id)) : new Set(); renderAdmin(); } })), ['Usuário', 'Dia liberado', 'Exceções', 'Lidos', 'Ativo', ''].map((x) => h('th', null, x))),
       players.map((u) => h('tr', null,
         h('td', null, u.role === 'admin' ? '' : h('input', { type: 'checkbox', checked: selected.has(u.id), onchange: (e) => { e.target.checked ? selected.add(u.id) : selected.delete(u.id); } })),
         h('td', null, h('b', null, u.username), h('div', { class: 'mut' }, u.name + (u.role === 'admin' ? ' · admin' : ''))),
-        h('td', null, u.role === 'admin' ? '—' : h('select', { onchange: guard(async (e) => { await api('PATCH', '/api/admin/users/' + u.id, { day: Number(e.target.value) }); renderAdmin(); }) }, dayOptions(u.day))),
+        h('td', null, u.role === 'admin' ? '—' : h('div', { class: 'row' }, h('select', { onchange: guard(async (e) => { await api('PATCH', '/api/admin/users/' + u.id, { day: Number(e.target.value) }); renderAdmin(); }) }, dayOptions(u.day)), h('select', { onchange: guard(async (e) => { await api('PATCH', '/api/admin/users/' + u.id, { wave: Number(e.target.value) }); renderAdmin(); }) }, waveOptions(u.wave)))),
         h('td', null, Object.keys(u.overrides).length || '—'), h('td', null, u.seenCount),
         h('td', null, h('input', { type: 'checkbox', checked: u.active, disabled: u.id === me.id, onchange: guard(async (e) => { await api('PATCH', '/api/admin/users/' + u.id, { active: e.target.checked }); renderAdmin(); }) })),
         h('td', null, h('div', { class: 'row' },
@@ -389,7 +421,7 @@ function userDocs(u) {
 function adminDocs() {
   return h('div', null, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => editDoc(null) }, 'Novo documento'), h('span', { class: 'mut' }, 'Rótulos (núcleo, pista, ruído) só aparecem para você.')),
     h('div', { class: 'card' }, h('table', null, h('tr', null, ['Dia', 'Tipo', 'Rótulo', 'Título', ''].map((x) => h('th', null, x))),
-      adm.docs.map((d) => h('tr', null, h('td', null, d.day), h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + (d.adminOnly ? 'adminonly' : d.branch ? 'branch' : d.tag) }, d.adminOnly ? 'só admin' : d.branch ? 'ramificação' : (TAGS[d.tag] || d.tag))),
+      adm.docs.map((d) => h('tr', null, h('td', null, d.branch || d.adminOnly ? d.day : `${d.day}·O${d.wave || 1}`), h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + (d.adminOnly ? 'adminonly' : d.branch ? 'branch' : d.tag) }, d.adminOnly ? 'só admin' : d.branch ? (d.tag === 'hint' ? 'dica' : 'ramificação') : (TAGS[d.tag] || d.tag))),
         h('td', null, d.title, h('div', { class: 'mut' }, d.source)),
         h('td', null, h('div', { class: 'row' }, h('button', { class: 'small', onclick: guard(async () => { const x = await api('GET', '/api/admin/docs/' + d.id); modal(x.title, docView(x)); }) }, 'Ver'), h('button', { class: 'small', onclick: guard(async () => editDoc(await api('GET', '/api/admin/docs/' + d.id))) }, 'Editar'),
           h('button', { class: 'small danger', onclick: guard(async () => { if (confirm('Excluir "' + d.title + '"?')) { await api('DELETE', '/api/admin/docs/' + d.id); renderAdmin(); } }) }, 'Excluir'))))))));
@@ -397,13 +429,13 @@ function adminDocs() {
 function editDoc(d) {
   const f = { id: h('input', { value: d ? d.id : '', disabled: !!d }), title: h('input', { value: d ? d.title : '' }), source: h('input', { value: d ? d.source : '' }), day: h('select', null, [1, 2, 3, 4, 5].map((x) => h('option', { value: x, selected: d && d.day === x }, 'Dia ' + x))),
     type: h('select', null, ['news', 'evidence', 'memo', 'social', 'image'].map((x) => h('option', { value: x, selected: d && d.type === x }, TYPE[x]))), tag: h('select', null, Object.keys(TAGS).filter((t) => t !== 'adminonly').map((x) => h('option', { value: x, selected: d && d.tag === x }, TAGS[x]))),
-    admin: h('input', { type: 'checkbox', checked: d && d.adminOnly }), branch: h('input', { type: 'checkbox', checked: d && d.branch }), body: h('textarea', { class: 'big' }) };
+    admin: h('input', { type: 'checkbox', checked: d && d.adminOnly }), branch: h('input', { type: 'checkbox', checked: d && d.branch }), wave: h('select', null, [1, 2, 3].map((w) => h('option', { value: w, selected: d && (d.wave || 1) === w }, 'Onda ' + w))), body: h('textarea', { class: 'big' }) };
   f.body.value = d ? d.body : ''; f.body.style.minHeight = '300px'; f.body.style.fontFamily = 'ui-monospace,monospace';
   const close = modal(d ? 'Editar documento' : 'Novo documento', h('div', null, h('label', null, 'ID (único, ex.: d3-novo-log)'), f.id, h('label', null, 'Título'), f.title, h('label', null, 'Fonte (ex.: Splunk, Portal CiberRadar)'), f.source,
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', null, 'Dia'), f.day), h('div', { class: 'grow' }, h('label', null, 'Tipo'), f.type), h('div', { class: 'grow' }, h('label', null, 'Rótulo (só você vê)'), f.tag)),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', null, 'Dia'), f.day), h('div', { class: 'grow' }, h('label', null, 'Tipo'), f.type), h('div', { class: 'grow' }, h('label', null, 'Onda de liberação'), f.wave), h('div', { class: 'grow' }, h('label', null, 'Rótulo (só você vê)'), f.tag)),
     h('label', { class: 'chk' }, f.admin, 'Somente admin (só aparece se liberado manualmente a um usuário)'), h('label', { class: 'chk' }, f.branch, 'Liberado por ramificação (não aparece pelo dia; só quando uma regra ou você libera)'), h('label', null, 'Conteúdo (notícias/comunicados aceitam # título, ## subtítulo, - lista, **negrito**; evidências são texto puro; redes sociais: linhas "@handle | Nome | data | curtidas | rts" seguidas do texto, separadas por linha em branco; captura de tela: SVG)'), f.body,
     h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => {
-      await api('POST', '/api/admin/docs', { id: f.id.value, title: f.title.value, source: f.source.value, day: Number(f.day.value), type: f.type.value, tag: f.tag.value, adminOnly: f.admin.checked, branch: f.branch.checked, body: f.body.value }); close(); renderAdmin();
+      await api('POST', '/api/admin/docs', { id: f.id.value, title: f.title.value, source: f.source.value, day: Number(f.day.value), type: f.type.value, tag: f.tag.value, adminOnly: f.admin.checked, branch: f.branch.checked, wave: Number(f.wave.value), body: f.body.value }); close(); renderAdmin();
     }) }, 'Salvar'))));
 }
 function adminReqs() {

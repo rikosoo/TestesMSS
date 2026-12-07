@@ -109,5 +109,20 @@ const ev2 = (rep, day, t) => rep.rows.find((r) => r.day === day).events.find((x)
   assert(cl2.summary.stoppedAtMiner > 0 && cl2.clues.length === 10 && cl2.windows.length === 3);
   assert.equal((await call('GET', '/api/admin/class', null, f.ck)).s, 403);
   assert.equal((await call('GET', '/api/admin/report/' + g.id, null, A)).j.trails.profile, 'miner-then-ransom');
+  // ---- ondas, ações liberadas por dia e rótulos neutros
+  const w = await mk('aluno9', 0); const docsW = async () => (await call('GET', '/api/docs', null, w.ck)).j.map((d) => d.id);
+  await call('POST', '/api/admin/bulk', { userIds: [w.id], day: 2, wave: 1 }, A);
+  let ids = await docsW(); assert(ids.includes('d1-falcon-detections'), 'dias anteriores completos'); assert(ids.includes('d2-boletim') && !ids.includes('d2-netscaler'), 'onda 1 do Dia 2 sem os logs');
+  await call('POST', '/api/admin/bulk', { userIds: [w.id], day: 2, wave: 3 }, A); ids = await docsW(); assert(ids.includes('d2-netscaler') && ids.includes('d2-wineventlog'));
+  await call('POST', '/api/admin/bulk', { userIds: [w.id], day: 2 }, A); assert.equal((await stateOf(w.id)).wave, 9, 'dia sem onda libera tudo');
+  assert.equal((await call('GET', '/api/docs/d1-dica', null, w.ck)).s, 404, 'dica só quando enviada');
+  await call('POST', '/api/admin/bulk', { userIds: [w.id], docId: 'd1-dica', mode: 'allow' }, A); assert.equal((await call('GET', '/api/docs/d1-dica', null, w.ck)).s, 200);
+  const cat = (await call('GET', '/api/actions', null, w.ck)).j.catalog.map((a) => a.id);
+  assert(cat.includes('isolate_host') && cat.includes('kill_vpn_sessions') && !cat.includes('remove_gpo') && !cat.includes('protect_backups'), 'catálogo respeita o dia');
+  assert.equal((await call('POST', '/api/actions', { action: 'remove_gpo' }, w.ck)).s, 400, 'ação ainda indisponível');
+  const frm = (await call('GET', '/api/form', null, w.ck)).j; const txt = JSON.stringify(frm).toLowerCase();
+  for (const leak of ['ransomware', 'detonação', 'secundário', 'wks-log-0231', 'jsilva', 'gpo', 'minerador']) assert(!txt.includes(leak), 'formulário não pode vazar: ' + leak);
+  const guideTxt = JSON.stringify((await call('GET', '/api/docs/d1-briefing', null, w.ck)).j).toLowerCase(); assert(!guideTxt.includes('mais de uma atividade') && !guideTxt.includes('mais perigoso'));
+  assert((await call('GET', '/api/admin/state', null, A)).j.guide.length === 5);
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

@@ -88,3 +88,12 @@ Os CVEs são reais; empresa, pessoas, hosts, grupo "ObsidianTide" e eventos são
 - Logs: geradores em `scenario/logs.js` (determinísticos; a mesma base sempre gera os mesmos logs).
 - Gabarito e pesos: `scenario/index.js` (`FORM`).
 - Só valem na primeira inicialização; depois disso, edite pelo painel ou apague `data/db.json` para reimportar.
+
+## Roteiro, ondas e dicas (facilitador)
+
+- Os jogadores acessam **o seu site** com a conta que você criou e só veem o que você liberou. Nada é avisado a eles: o texto é neutro e nunca diz que há mais de um incidente.
+- Aba **Roteiro** (só admin): história de cada dia, objetivo, pistas escondidas, o que observar e docs por **onda** (1 = início da rodada, 2 = após a primeira leitura, 3 = logs detalhados), com botões para liberar a todos.
+- **Ondas**: cada doc tem `wave` e cada jogador tem `wave` (9 = tudo). Liberar o dia sem onda libera tudo.
+- **Dicas** (`d1-dica`…`d4-dica`): ocultas por padrão; envie quando a turma travar.
+- Ações e formulário de resposta só mostram opções a partir do dia em que fazem sentido (`from`).
+- Bancos existentes (`data/db.json`) não recebem textos alterados do seed: apague o arquivo para recomeçar ou edite no painel.
