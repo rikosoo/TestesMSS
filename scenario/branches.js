@@ -176,6 +176,27 @@ const RULES = [
     effect: { deny: ['d4-veeam'], allow: ['d4-br-veeam-protected'] },
   },
   {
+    id: 'cost-vpn-killed', applyFrom: 3, enabled: true,
+    title: 'Custo: sessões VPN encerradas',
+    summary: 'Encerrou todas as sessões do NetScaler até o dia 2. O negócio reclama de caminhões parados.',
+    when: { all: [{ a: 'kill_vpn_sessions', by: 2 }] },
+    effect: { allow: ['d3-br-chamado-vpn'] },
+  },
+  {
+    id: 'cost-pivot-isolated', applyFrom: 4, enabled: true,
+    title: 'Custo: estação de Logística isolada',
+    summary: 'Isolou o host de pivô até o dia 3. A usuária da estação fica sem trabalhar e pede reserva.',
+    when: { all: [{ a: 'isolate_host', t: PIVOT, by: 3 }] },
+    effect: { allow: ['d4-br-chamado-estacao'] },
+  },
+  {
+    id: 'cost-krbtgt-reset', applyFrom: 4, enabled: true,
+    title: 'Custo: rotação de credenciais derruba jobs',
+    summary: 'Resetou a krbtgt e rotacionou contas de serviço até o dia 3. Jobs do WMS e do SCCM falham.',
+    when: { all: [{ a: 'reset_krbtgt', by: 3 }] },
+    effect: { allow: ['d4-br-chamado-krbtgt'] },
+  },
+  {
     id: 'effect-external-ir', applyFrom: 4, enabled: true,
     title: 'Consultoria externa em campo',
     summary: 'Contratou a consultoria externa até o dia 3. Ela traz validação independente e um IOC adicional.',

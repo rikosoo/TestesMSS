@@ -8,6 +8,7 @@ const { buildDocs, FORM } = require('./scenario');
 const { ACTIONS, GROUPS, RULES } = require('./scenario/branches');
 const TL = require('./scenario/timeline');
 const { DAY_GUIDE, SIGNALS, NUDGES } = require('./scenario/guide');
+const NPC = require('./scenario/npc');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -205,11 +206,13 @@ route('GET', /^\/api\/docs\/([\w-]+)\/image$/, 'any', (req, res, b, m, ip, u) =>
 });
 route('GET', /^\/api\/notes$/, 'any', (req, res, b, m, ip, u) => send(res, 200, { notes: u.notes || '' }));
 route('PUT', /^\/api\/notes$/, 'any', (req, res, body, m, ip, u) => { u.notes = String(body.notes || '').slice(0, 30000); save(); send(res, 200, {}); });
+route('GET', /^\/api\/people$/, 'any', (req, res) => send(res, 200, NPC.PEOPLE));
 route('GET', /^\/api\/requests$/, 'any', (req, res, b, m, ip, u) => send(res, 200, db.requests.filter((r) => r.userId === u.id).reverse()));
 route('POST', /^\/api\/requests$/, 'any', (req, res, body, m, ip, u) => {
   const text = String(body.text || '').trim().slice(0, 1000);
   if (text.length < 5) return send(res, 400, { error: 'Descreva o pedido (fonte, host/usuário/IP e janela de tempo).' });
-  const r = { id: uid(), userId: u.id, username: u.username, text, at: Date.now(), status: 'pendente', answer: '' };
+  const to = NPC.PEOPLE.some((p) => p.id === body.to) ? body.to : 'logs';
+  const r = { id: uid(), userId: u.id, username: u.username, to, text, at: Date.now(), status: 'pendente', answer: '' };
   db.requests.push(r); save(); send(res, 200, r);
 });
 
@@ -231,7 +234,7 @@ route('POST', /^\/api\/submission$/, 'any', (req, res, body, m, ip, u) => {
 route('GET', /^\/api\/admin\/state$/, 'admin', (req, res) => send(res, 200, {
   users: db.users.map((u) => ({ ...pubUser(u), wave: u.wave ?? 9, overrides: u.overrides, seenCount: Object.keys(u.seen).length, branch: u.role === 'admin' ? null : branchState(u) })),
   docs: db.docs.map((d) => ({ ...meta(d), tag: d.tag, adminOnly: !!d.adminOnly, branch: !!d.branch, wave: d.wave || 1, size: d.body.length })),
-  guide: DAY_GUIDE,
+  guide: DAY_GUIDE, npc: NPC,
   branches: { settings: db.settings, rules: db.rules, actions: ACTIONS, groups: GROUPS },
   requests: db.requests.slice().reverse(),
   submissions: db.submissions.slice().reverse(),

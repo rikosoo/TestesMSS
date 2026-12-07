@@ -180,7 +180,7 @@ async function renderPlayer() {
   const days = [...new Set(docs.map((d) => d.day))].sort();
   const side = h('div', { class: 'nav' },
     h('a', { href: '#/', class: !view ? 'on' : '' }, 'Início'),
-    h('a', { href: '#/req', class: view === 'req' ? 'on' : '' }, 'Solicitar evidência'),
+    h('a', { href: '#/req', class: view === 'req' ? 'on' : '' }, 'Consultas e pedidos'),
     me.reportReleased && h('a', { href: '#/report', class: view === 'report' ? 'on' : '' }, '📄 Relatório final'),
     h('a', { href: '#/actions', class: view === 'actions' ? 'on' : '' }, 'Ações de resposta'),
     h('a', { href: '#/notes', class: view === 'notes' ? 'on' : '' }, 'Caderno de anotações'),
@@ -195,15 +195,18 @@ async function renderPlayer() {
   else if (view === 'answer') main = await answerView();
   else main = h('div', { class: 'card' }, h('h2', null, 'Bem-vindo(a) ao time de resposta'),
     h('p', null, `Você tem acesso até o Dia ${me.day}. Comece pelo "Dossiê do caso" e pelo "Catálogo de fontes de log". Nem tudo o que chega é relevante, e o que parece mais urgente nem sempre é o mais importante.`),
-    h('p', { class: 'mut' }, 'Use o filtro em cada log para seguir um usuário, host ou IP. Quando precisar de outra fonte, vá em "Solicitar evidência".'));
+    h('p', { class: 'mut' }, 'Use o filtro em cada log para seguir um usuário, host ou IP. Quando precisar de outra fonte, vá em "Consultas e pedidos".'));
   shell(main, side);
 }
 async function requestsView() {
   const list = await api('GET', '/api/requests');
-  const t = h('textarea', { placeholder: 'Ex.: Splunk wineventlog do host wks-log-0231, 03/11 00:00 a 06:00, eventos 4624 e 4688' });
-  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Solicitar evidência'), h('p', { class: 'mut' }, 'Informe a fonte (Splunk/QRadar/Falcon), o host, usuário ou IP e a janela de tempo. O facilitador decide o que libera.'), t,
-    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => { await api('POST', '/api/requests', { text: t.value }); renderPlayer(); }) }, 'Enviar pedido'))),
-    h('div', { class: 'card' }, h('h3', null, 'Seus pedidos'), list.length ? h('table', null, h('tr', null, ['Quando', 'Pedido', 'Status', 'Resposta'].map((x) => h('th', null, x))), list.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, r.text), h('td', null, r.status), h('td', null, r.answer || '—')))) : h('p', { class: 'mut' }, 'Nenhum pedido ainda.')));
+  const people = await api('GET', '/api/people'); const pn = Object.fromEntries(people.map((p) => [p.id, p.name]));
+  const to = h('select', null, people.map((p) => h('option', { value: p.id }, p.name)));
+  const t = h('textarea', { placeholder: 'Ex. (plataforma): Splunk wineventlog do host wks-log-0231, 03/11 00:00 a 06:00, eventos 4624 e 4688\nEx. (pessoa): Marcos, o AnyDesk é homologado na empresa?' });
+  const info = h('p', { class: 'mut' }); const setInfo = () => { const p = people.find((x) => x.id === to.value); info.textContent = p.role + '. ' + p.intro; }; to.addEventListener('change', setInfo); setInfo();
+  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Consultas e pedidos de evidência'), h('p', { class: 'mut' }, 'Escolha com quem quer falar: a plataforma de logs ou alguém da empresa. O facilitador responde e pode liberar um documento junto.'), h('div', { class: 'row' }, h('span', null, 'Para:'), to), info, t,
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: guard(async () => { await api('POST', '/api/requests', { text: t.value, to: to.value }); renderPlayer(); }) }, 'Enviar'))),
+    h('div', { class: 'card' }, h('h3', null, 'Seus pedidos'), list.length ? h('table', null, h('tr', null, ['Quando', 'Para', 'Pedido', 'Status', 'Resposta'].map((x) => h('th', null, x))), list.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, pn[r.to || 'logs'] || r.to), h('td', null, r.text), h('td', null, r.status), h('td', null, r.answer || '—')))) : h('p', { class: 'mut' }, 'Nenhum pedido ainda.')));
 }
 async function actionsView() {
   const { catalog, groups, mine } = await api('GET', '/api/actions');
@@ -247,7 +250,7 @@ async function answerView() {
 }
 
 // ------------------------------------------------------------ admin: roteiro por dia
-const waveOptions = (cur) => [9, 1, 2, 3].map((w) => h('option', { value: w, selected: w === cur }, w === 9 ? 'Todas as ondas' : 'Onda ' + w));
+const waveOptions = (cur) => [9, 1, 2].map((w) => h('option', { value: w, selected: w === cur }, w === 9 ? 'Todas as ondas' : w === 1 ? 'Onda 1 · 10:00' : 'Onda 2 · 18:00'));
 function adminGuide() {
   const players = adm.users.filter((u) => u.role !== 'admin' && u.active);
   const ids = players.map((u) => u.id);
@@ -258,7 +261,7 @@ function adminGuide() {
   return h('div', null,
     h('div', { class: 'card' }, h('h2', null, 'Roteiro do facilitador'),
       h('p', null, 'Esta aba é só sua. Cada dia tem uma história (para você contar), o objetivo, as pistas escondidas e a ordem sugerida de liberação em três ondas. Os jogadores só recebem informações e nunca são avisados de que existe mais de um incidente.'),
-      h('p', { class: 'mut' }, 'Os botões liberam para todos os jogadores ativos. Para liberar só para algumas equipes, use a aba Usuários. Onda 1 = início da rodada, onda 2 = depois da primeira leitura, onda 3 = logs detalhados.')),
+      h('p', { class: 'mut' }, 'Os botões liberam para todos os jogadores ativos. Para liberar só para algumas equipes, use a aba Usuários. Onda 1 = publicação das 10:00, onda 2 = publicação das 18:00.')),
     adm.guide.map((g) => {
       const docs = adm.docs.filter((d) => d.day === g.day && !d.branch && !d.adminOnly);
       const hint = g.hint && adm.docs.find((d) => d.id === g.hint.id);
@@ -457,7 +460,7 @@ function adminDocs() {
 function editDoc(d) {
   const f = { id: h('input', { value: d ? d.id : '', disabled: !!d }), title: h('input', { value: d ? d.title : '' }), source: h('input', { value: d ? d.source : '' }), day: h('select', null, [1, 2, 3, 4, 5].map((x) => h('option', { value: x, selected: d && d.day === x }, 'Dia ' + x))),
     type: h('select', null, ['news', 'evidence', 'memo', 'social', 'image'].map((x) => h('option', { value: x, selected: d && d.type === x }, TYPE[x]))), tag: h('select', null, Object.keys(TAGS).filter((t) => t !== 'adminonly').map((x) => h('option', { value: x, selected: d && d.tag === x }, TAGS[x]))),
-    admin: h('input', { type: 'checkbox', checked: d && d.adminOnly }), branch: h('input', { type: 'checkbox', checked: d && d.branch }), wave: h('select', null, [1, 2, 3].map((w) => h('option', { value: w, selected: d && (d.wave || 1) === w }, 'Onda ' + w))), body: h('textarea', { class: 'big' }) };
+    admin: h('input', { type: 'checkbox', checked: d && d.adminOnly }), branch: h('input', { type: 'checkbox', checked: d && d.branch }), wave: h('select', null, [1, 2].map((w) => h('option', { value: w, selected: d && (d.wave || 1) === w }, w === 1 ? 'Onda 1 · 10:00' : 'Onda 2 · 18:00'))), body: h('textarea', { class: 'big' }) };
   f.body.value = d ? d.body : ''; f.body.style.minHeight = '300px'; f.body.style.fontFamily = 'ui-monospace,monospace';
   const close = modal(d ? 'Editar documento' : 'Novo documento', h('div', null, h('label', null, 'ID (único, ex.: d3-novo-log)'), f.id, h('label', null, 'Título'), f.title, h('label', null, 'Fonte (ex.: Splunk, Portal CiberRadar)'), f.source,
     h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', null, 'Dia'), f.day), h('div', { class: 'grow' }, h('label', null, 'Tipo'), f.type), h('div', { class: 'grow' }, h('label', null, 'Onda de liberação'), f.wave), h('div', { class: 'grow' }, h('label', null, 'Rótulo (só você vê)'), f.tag)),
@@ -469,9 +472,15 @@ function editDoc(d) {
 function adminReqs() {
   const list = adm.requests;
   if (!list.length) return h('p', { class: 'mut' }, 'Nenhum pedido.');
+  const pn = Object.fromEntries(adm.npc.PEOPLE.map((p) => [p.id, p.name]));
+  const words = (t) => String(t).toLowerCase();
   return h('div', null, list.map((r) => {
     const rel = h('select', null, h('option', { value: '' }, '— não liberar documento —'), docOptions()); const ans = h('input', { placeholder: 'resposta ao jogador (opcional)', value: r.answer });
-    return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, r.username), h('span', { class: 'mut' }, fmt(r.at)), h('span', { class: 'badge' }, r.status)), h('p', null, r.text),
+    const mine = adm.npc.ENTRIES.filter((e) => e.to === (r.to || 'logs'));
+    const hits = mine.filter((e) => e.keys.some((k) => words(r.text).includes(k)));
+    const sug = (hits.length ? hits : mine).map((e) => h('button', { class: 'small', title: e.answer, onclick: () => { ans.value = e.answer; rel.value = e.release || ''; } }, (e.day > 0 ? `D${e.day} · ` : '') + e.title));
+    return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, r.username), h('span', { class: 'badge' }, '→ ' + (pn[r.to || 'logs'] || r.to)), h('span', { class: 'mut' }, fmt(r.at)), h('span', { class: 'badge' }, r.status)), h('p', null, r.text),
+      sug.length ? h('div', null, h('div', { class: 'mut' }, hits.length ? 'Respostas prontas que combinam com o pedido (clique para preencher):' : 'Nenhuma bate com as palavras do pedido. Respostas prontas dessa pessoa:'), h('div', { class: 'row' }, sug)) : null,
       h('div', { class: 'row' }, rel, ans, h('button', { class: 'primary small', onclick: guard(async () => { await api('POST', '/api/admin/requests/' + r.id, { status: 'atendido', answer: ans.value, releaseDocId: rel.value }); renderAdmin(); }) }, 'Atender'),
         h('button', { class: 'small danger', onclick: guard(async () => { await api('POST', '/api/admin/requests/' + r.id, { status: 'negado', answer: ans.value }); renderAdmin(); }) }, 'Negar')));
   }));

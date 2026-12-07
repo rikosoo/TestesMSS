@@ -113,8 +113,9 @@ const ev2 = (rep, day, t) => rep.rows.find((r) => r.day === day).events.find((x)
   const w = await mk('aluno9', 0); const docsW = async () => (await call('GET', '/api/docs', null, w.ck)).j.map((d) => d.id);
   await call('POST', '/api/admin/bulk', { userIds: [w.id], day: 2, wave: 1 }, A);
   let ids = await docsW(); assert(ids.includes('d1-falcon-detections'), 'dias anteriores completos'); assert(ids.includes('d2-boletim') && !ids.includes('d2-netscaler'), 'onda 1 do Dia 2 sem os logs');
-  await call('POST', '/api/admin/bulk', { userIds: [w.id], day: 2, wave: 3 }, A); ids = await docsW(); assert(ids.includes('d2-netscaler') && ids.includes('d2-wineventlog'));
+  await call('POST', '/api/admin/bulk', { userIds: [w.id], day: 2, wave: 2 }, A); ids = await docsW(); assert(ids.includes('d2-netscaler') && ids.includes('d2-wineventlog'));
   await call('POST', '/api/admin/bulk', { userIds: [w.id], day: 2 }, A); assert.equal((await stateOf(w.id)).wave, 9, 'dia sem onda libera tudo');
+  ids = await docsW(); assert(ids.includes('d2-chamado-folha') && ids.includes('d2-passagem'), 'onda 2 libera chamado e passagem');
   assert.equal((await call('GET', '/api/docs/d1-dica', null, w.ck)).s, 404, 'dica só quando enviada');
   await call('POST', '/api/admin/bulk', { userIds: [w.id], docId: 'd1-dica', mode: 'allow' }, A); assert.equal((await call('GET', '/api/docs/d1-dica', null, w.ck)).s, 200);
   const cat = (await call('GET', '/api/actions', null, w.ck)).j.catalog.map((a) => a.id);
@@ -132,5 +133,13 @@ const ev2 = (rep, day, t) => rep.rows.find((r) => r.day === day).events.find((x)
   assert(lr && lr.sigN.miner >= 1 && lr.sigN.vpn === 0, 'ao vivo mostra minerador aberto e VPN não');
   await call('POST', '/api/admin/bulk', { userIds: [w.id], docId: 'd2-shot-ns-sessions', mode: 'allow' }, A);
   assert.equal((await call('GET', '/api/docs/d2-shot-ns-sessions/image', null, w.ck)).s, 200, 'print liberado sob pedido');
+  // ---- pessoas consultáveis (ex-TI, RH, MSP...) e consequências de chamados
+  const ppl = (await call('GET', '/api/people', null, w.ck)).j; assert(ppl.some((p) => p.id === 'marcos'));
+  const rq = (await call('POST', '/api/requests', { text: 'Marcos, o AnyDesk é homologado?', to: 'marcos' }, w.ck)).j; assert.equal(rq.to, 'marcos');
+  assert.equal((await call('POST', '/api/requests', { text: 'pedido qualquer aqui', to: 'inexistente' }, w.ck)).j.to, 'logs');
+  const adm2 = (await call('GET', '/api/admin/state', null, A)).j; assert(adm2.npc.ENTRIES.length > 15 && adm2.npc.ENTRIES.every((e) => !e.release || adm2.docs.some((d) => d.id === e.release)));
+  const bw = await mk('aluno10', 0); await call('POST', '/api/admin/bulk', { userIds: [bw.id], day: 3 }, A);
+  await call('POST', '/api/admin/users/' + bw.id + '/actions', { action: 'kill_vpn_sessions', day: 2 }, A);
+  assert((await call('GET', '/api/admin/state', null, A)).j.branches.rules.some((r) => r.id === 'cost-vpn-killed'));
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

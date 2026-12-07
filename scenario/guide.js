@@ -4,21 +4,17 @@
 
 const WAVES = {
   // Dia 1
-  'd1-boletim': 1, 'd1-briefing': 1, 'd1-catalogo': 1, 'd1-ticket': 1,
-  'd1-news-log4shell': 2, 'd1-tw-setor': 2, 'd1-news-noise': 2, 'd1-nessus-schedule': 2, 'd1-qradar-offenses': 2,
-  'd1-falcon-detections': 3, 'd1-fw-network': 3, 'd1-tomcat-access': 3,
+  'd1-boletim': 1, 'd1-briefing': 1, 'd1-catalogo': 1, 'd1-ticket': 1, 'd1-passagem': 1, 'd1-news-log4shell': 1, 'd1-falcon-detections': 1,
+  'd1-tw-setor': 2, 'd1-news-noise': 2, 'd1-nessus-schedule': 2, 'd1-qradar-offenses': 2, 'd1-fw-network': 2, 'd1-tomcat-access': 2, 'd1-chamado-wms': 2,
   // Dia 2
-  'd2-boletim': 1, 'd2-diretorio': 1, 'd2-news-setor': 1, 'd2-news-citrix': 1, 'd2-tw-citrix': 1, 'd2-phish': 1,
-  'd2-msp-janela': 2, 'd2-anydesk-politica': 2, 'd2-qradar-offenses': 2, 'd2-rdp-bruteforce': 2,
-  'd2-netscaler': 3, 'd2-shot-splunk-vpn': 3, 'd2-wineventlog': 3, 'd2-falcon-json': 3, 'd2-falcon-processtree': 3,
+  'd2-boletim': 1, 'd2-passagem': 1, 'd2-diretorio': 1, 'd2-news-setor': 1, 'd2-news-citrix': 1, 'd2-tw-citrix': 1, 'd2-phish': 1, 'd2-qradar-offenses': 1, 'd2-chamado-logistica': 1,
+  'd2-msp-janela': 2, 'd2-anydesk-politica': 2, 'd2-rdp-bruteforce': 2, 'd2-netscaler': 2, 'd2-shot-splunk-vpn': 2, 'd2-wineventlog': 2, 'd2-falcon-json': 2, 'd2-falcon-processtree': 2, 'd2-chamado-folha': 2,
   // Dia 3
-  'd3-boletim': 1, 'd3-pressao': 1, 'd3-tw-empresa': 1, 'd3-news-obsidiantide': 1, 'd3-news-kaseya': 1, 'd3-rh-desligamento': 1,
-  'd3-falcon-detections': 2, 'd3-qradar-offenses': 2, 'd3-sccm-powershell': 2, 'd3-pentest': 2, 'd3-pentest-fw': 2, 'd3-shot-falcon-detections': 2, 'd3-shot-qradar': 2,
-  'd3-kerberos': 3, 'd3-egress': 3, 'd3-qradar-events': 3, 'd3-splunk-hunt': 3, 'd3-shot-falcon-tree': 3, 'd3-shot-splunk-egress': 3,
+  'd3-boletim': 1, 'd3-passagem': 1, 'd3-pressao': 1, 'd3-tw-empresa': 1, 'd3-news-obsidiantide': 1, 'd3-news-kaseya': 1, 'd3-rh-desligamento': 1, 'd3-falcon-detections': 1, 'd3-qradar-offenses': 1, 'd3-chamado-cliente': 1,
+  'd3-sccm-powershell': 2, 'd3-pentest': 2, 'd3-pentest-fw': 2, 'd3-shot-falcon-detections': 2, 'd3-shot-qradar': 2, 'd3-kerberos': 2, 'd3-egress': 2, 'd3-qradar-events': 2, 'd3-splunk-hunt': 2, 'd3-shot-falcon-tree': 2, 'd3-shot-splunk-egress': 2, 'd3-chamado-rsouza': 2,
   // Dia 4
-  'd4-boletim': 1, 'd4-warroom': 1, 'd4-tw-cti': 1,
-  'd4-qradar-offenses': 2, 'd4-falcon-destruct': 2,
-  'd4-veeam': 3, 'd4-gpo': 3, 'd4-shot-falcon-host': 3,
+  'd4-boletim': 1, 'd4-passagem': 1, 'd4-warroom': 1, 'd4-tw-cti': 1, 'd4-qradar-offenses': 1, 'd4-falcon-destruct': 1, 'd4-chamado-ti': 1,
+  'd4-veeam': 2, 'd4-gpo': 2, 'd4-shot-falcon-host': 2, 'd4-chamado-ceo': 2,
 };
 
 const DAY_GUIDE = [
@@ -31,7 +27,7 @@ const DAY_GUIDE = [
     observe: ['Quem abre a lista de offenses incluindo as fechadas', 'Quem filtra as detecções por severidade baixa', 'Se alguém pede o log de VPN ou os logs de logon em Solicitar evidência'],
     hint: { id: 'd1-dica', when: 'Se em ~25 min ninguém olhou offenses fechadas nem detecções de severidade baixa.' },
     decisions: 'Decisões esperadas: tratar o Jenkins (patch, remover o cron e o binário). Se registrarem "encerrar o incidente" hoje, é a armadilha de dar o caso por resolvido.',
-    waves: [{ n: 1, when: 'Início (0 min)', note: 'Contexto e o chamado.' }, { n: 2, when: 'Após ~15 min de leitura', note: 'Notícia de Log4Shell, ruído e a lista de offenses.' }, { n: 3, when: 'Quando pedirem logs ou após ~30 min', note: 'Falcon, firewall e Tomcat do Jenkins.' }],
+    waves: [{ n: 1, when: '10:00 (manhã)', note: 'Passagem de turno, boletim, briefing, ticket do NOC, notícia do Log4Shell e detecções do Falcon.' }, { n: 2, when: '18:00 (tarde)', note: 'Tweet do setor, ruído (Nessus), offenses do QRadar, firewall, Tomcat e o chamado do fornecedor do WMS.' }],
   },
   {
     day: 2, date: 'Quarta, 04/11', title: 'Alguém mexeu onde não devia',
@@ -42,7 +38,7 @@ const DAY_GUIDE = [
     observe: ['Quem cruza a folga do jsilva com o horário do logon', 'Quem acredita que o AnyDesk foi do MSP', 'Quem bloqueia IPs sem isolar o host (leva à ramificação do IP bloqueado)', 'Quem aplica patch sem encerrar sessões'],
     hint: { id: 'd2-dica', when: 'Se em ~30 min ninguém abriu o log do NetScaler nem o de eventos do Windows.' },
     decisions: 'Janela decisiva: ações até o fim deste dia ainda impedem o roubo de credenciais. Isolar a estação, desabilitar a conta e encerrar todas as sessões do NetScaler levam à expulsão precoce.',
-    waves: [{ n: 1, when: 'Início (0 min)', note: 'Boletim, notícias, redes sociais e o diretório de contas.' }, { n: 2, when: 'Após ~15 min', note: 'Janela do MSP, política de acesso remoto, offenses e ruído de RDP.' }, { n: 3, when: 'Quando pedirem logs ou após ~30 min', note: 'NetScaler, logs de Windows e Falcon.' }],
+    waves: [{ n: 1, when: '10:00 (manhã)', note: 'Passagem de turno, boletim, notícias e tweet do Citrix, diretório, offenses e o chamado da Logística.' }, { n: 2, when: '18:00 (tarde)', note: 'Janela do MSP, política de acesso remoto, logs de NetScaler, Windows e Falcon e o chamado do Financeiro (a folha).' }],
   },
   {
     day: 3, date: 'Quinta, 05/11', title: 'O que saiu da rede',
@@ -53,7 +49,7 @@ const DAY_GUIDE = [
     observe: ['Quem compara o destino da saída de dados com o backup legítimo', 'Quem desconfia do admin comprometido', 'Quem aciona o Jurídico', 'Quem protege os backups'],
     hint: { id: 'd3-dica', when: 'Se em ~30 min ninguém comparou o tráfego de saída com o backup para a nuvem.' },
     decisions: 'Ações até o fim deste dia ainda evitam a destruição dos backups e a GPO (caminho "contenção antes da destruição"). A exfiltração já aconteceu.',
-    waves: [{ n: 1, when: 'Início (0 min)', note: 'Pressão do negócio, relatório de CTI, retrospectiva e RH.' }, { n: 2, when: 'Após ~15 min', note: 'Detecções, offenses, prints e ruído.' }, { n: 3, when: 'Quando pedirem logs ou após ~30 min', note: 'Kerberos, saída de dados, eventos brutos e caça.' }],
+    waves: [{ n: 1, when: '10:00 (manhã)', note: 'Passagem de turno, pressão da diretoria, CTI, detecções, offenses e o chamado do cliente.' }, { n: 2, when: '18:00 (tarde)', note: 'Kerberos, saída de dados, eventos brutos, caça, prints e o chamado da usuária da estação.' }],
   },
   {
     day: 4, date: 'Sexta, 06/11', title: 'Sala de crise',
@@ -64,7 +60,7 @@ const DAY_GUIDE = [
     observe: ['Quem corta o acesso e também remove a GPO', 'Quem desliga tudo', 'Quem decide "encerrar o incidente"'],
     hint: { id: 'd4-dica', when: 'Se ninguém abriu o log de GPO e SYSVOL em ~20 min.' },
     decisions: 'Última janela: só remover a GPO e o binário impede a detonação. Remover sem cortar o acesso adia o ataque (caminho "GPO removida, atacante permanece").',
-    waves: [{ n: 1, when: 'Início (0 min)', note: 'Sala de crise e inteligência de ameaças.' }, { n: 2, when: 'Após ~15 min', note: 'Offenses e Falcon de madrugada.' }, { n: 3, when: 'Quando pedirem logs ou após ~25 min', note: 'Veeam, GPO/SYSVOL e host.' }],
+    waves: [{ n: 1, when: '10:00 (manhã)', note: 'Passagem de turno, sala de crise, inteligência de ameaças, offenses, Falcon de madrugada e o aviso da Infra.' }, { n: 2, when: '18:00 (tarde)', note: 'Veeam, GPO/SYSVOL, página do host e o chamado do CEO.' }],
   },
   {
     day: 5, date: 'Sábado, 07/11', title: 'Desfecho',

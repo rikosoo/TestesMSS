@@ -103,3 +103,11 @@ Os CVEs são reais; empresa, pessoas, hosts, grupo "ObsidianTide" e eventos são
 - Aba **Ao vivo** (só admin, atualiza a cada 8 s): por equipe, quantos documentos de cada trilha (minerador, VPN, estação interna, dados/backup) já foram abertos, ações, perfil, tempo parada e botão **Enviar dica** quando a equipe abriu o minerador e ainda não olhou a VPN.
 - **9 prints extras** (`*-shot-*` marcados como "print sob pedido") ficam ocultos; libere em **Pedidos** quando a equipe pedir aquela evidência.
 - `HISTORIA-COMPLETA.md` (e o doc admin `d5-historia-completa`): ataque fase a fase, evidências, ruído, dia da descoberta e lista de prints sob pedido. Não compartilhar com jogadores.
+
+## Duas publicações por dia, chamados, passagem de turno e consultas
+
+- **Ondas = horários:** onda 1 às 10:00 e onda 2 às 18:00 (o botão do Roteiro libera cada uma).
+- **Passagem de turno** (`d1..d4-passagem`) sai às 10:00 e resume a noite anterior; serve de modelo para as equipes.
+- **Chamados do negócio** (`*-chamado-*`) criam o custo de conter. Três consequências (`d3-br-chamado-vpn`, `d4-br-chamado-estacao`, `d4-br-chamado-krbtgt`) saem pelas Ramificações quando a equipe toma a ação.
+- **Consultas:** em "Consultas e pedidos" o jogador escolhe a plataforma ou uma pessoa (ex-TI, RH, MSP, NOC, Service Desk, Gerente). Em Pedidos o painel sugere resposta e a evidência que sai junto (`scenario/npc.js`).
+- Bancos antigos (`data/db.json`) mantêm as ondas antigas; apague o arquivo para recomeçar.
