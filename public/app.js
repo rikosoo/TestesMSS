@@ -272,7 +272,7 @@ function adminGuide() {
   const cur = (day) => { const at = players.filter((u) => u.day === day); return at.length ? `${at.length} jogador(es) neste dia` : ''; };
   return h('div', null,
     h('div', { class: 'card' }, h('h2', null, 'Roteiro do facilitador'),
-      h('p', null, 'Esta aba é só sua. Cada dia tem uma história (para você contar), o objetivo, as pistas escondidas e a ordem sugerida de liberação em três ondas. Os jogadores só recebem informações e nunca são avisados de que existe mais de um incidente.'),
+      h('p', null, 'Esta aba é só sua. Cada dia tem uma história (para você contar), o objetivo, as pistas escondidas e a ordem sugerida de liberação em duas publicações (10:00 e 18:00). Os jogadores só recebem informações e nunca são avisados de que existe mais de um incidente.'),
       h('p', { class: 'mut' }, 'Os botões liberam para todos os jogadores ativos. Para liberar só para algumas equipes, use a aba Usuários. Onda 1 = publicação das 10:00, onda 2 = publicação das 18:00.')),
     adm.guide.map((g) => {
       const docs = adm.docs.filter((d) => d.day === g.day && !d.branch && !d.adminOnly);
