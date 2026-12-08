@@ -7,7 +7,7 @@ const { docs: extraDocs } = require('./shots_extra');
 const { WAVES } = require('./guide');
 
 function parseMd(file) {
-  const src = fs.readFileSync(file, 'utf8');
+  const src = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'); // aceita CRLF (Windows) e BOM
   const m = src.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!m) throw new Error('front matter ausente: ' + file);
   const meta = {};
