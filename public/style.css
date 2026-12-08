@@ -80,3 +80,5 @@ td.bad{color:var(--bad)}td.ok{color:var(--ok)}td.warn{color:var(--warn)}
 .pill{display:inline-block;min-width:36px;text-align:center;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mut)}.pill.on{color:#4ade80;border-color:#166534}tr.hot td{background:#2a2410}
 
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols .chk{display:flex;gap:8px;align-items:flex-start;margin:4px 0}
+
+.dgroup{margin:14px 0 6px}.dgroup h4{margin:0 0 4px}.ask{font-size:12px;color:#fbbf24;margin-top:3px}details.card>summary{cursor:pointer;font-size:16px;padding:4px 0}

@@ -496,12 +496,29 @@ function userDocs(u) {
   modal(`Documentos de ${u.username} (dia ${u.day})`, h('table', null, h('tr', null, ['Dia', 'Documento', 'Tipo', 'Agora', 'Regra'].map((x) => h('th', null, x))), rows));
 }
 function adminDocs() {
-  return h('div', null, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => editDoc(null) }, 'Novo documento'), h('span', { class: 'mut' }, 'Rótulos (núcleo, pista, ruído) só aparecem para você.')),
-    h('div', { class: 'card' }, h('table', null, h('tr', null, ['Dia', 'Tipo', 'Rótulo', 'Título', ''].map((x) => h('th', null, x))),
-      adm.docs.map((d) => h('tr', null, h('td', null, d.branch || d.adminOnly ? d.day : `${d.day}·O${d.wave || 1}`), h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + (d.adminOnly ? 'adminonly' : d.branch ? 'branch' : d.tag) }, d.adminOnly ? 'só admin' : d.branch ? (d.tag === 'hint' ? 'dica' : d.type === 'image' ? 'print sob pedido' : 'ramificação') : (TAGS[d.tag] || d.tag))),
-        h('td', null, d.title, h('div', { class: 'mut' }, d.source)),
-        h('td', null, h('div', { class: 'row' }, h('button', { class: 'small', onclick: guard(async () => { const x = await api('GET', '/api/admin/docs/' + d.id); modal(x.title, docView(x)); }) }, 'Ver'), h('button', { class: 'small', onclick: guard(async () => editDoc(await api('GET', '/api/admin/docs/' + d.id))) }, 'Editar'),
-          h('button', { class: 'small danger', onclick: guard(async () => { if (confirm('Excluir "' + d.title + '"?')) { await api('DELETE', '/api/admin/docs/' + d.id); renderAdmin(); } }) }, 'Excluir'))))))));
+  const asked = new Map(); adm.npc.ENTRIES.forEach((e) => { if (e.release && !asked.has(e.release)) asked.set(e.release, e); });
+  const pn = Object.fromEntries(adm.npc.PEOPLE.map((p) => [p.id, p.name]));
+  const label = (d) => d.adminOnly ? ['adminonly', 'só admin'] : d.branch ? ['branch', d.tag === 'hint' ? 'dica' : 'sob pedido / ramificação'] : [d.tag, TAGS[d.tag] || d.tag];
+  const row = (d) => { const e = asked.get(d.id); const [cls, txt] = label(d);
+    return h('tr', null, h('td', null, h('span', { class: 'badge ' + d.type }, TYPE[d.type])), h('td', null, h('span', { class: 'badge ' + cls }, txt)),
+      h('td', null, d.title, h('div', { class: 'mut' }, d.source), e && h('div', { class: 'ask' }, `Se perguntarem: "${e.title}" (${pn[e.to]})`), d.tag === 'hint' && h('div', { class: 'ask' }, 'Envie se a equipe travar (ver Roteiro)')),
+      h('td', null, h('div', { class: 'row' }, h('button', { class: 'small', onclick: guard(async () => { const x = await api('GET', '/api/admin/docs/' + d.id); modal(x.title, docView(x)); }) }, 'Ver'), h('button', { class: 'small', onclick: guard(async () => editDoc(await api('GET', '/api/admin/docs/' + d.id))) }, 'Editar'),
+        h('button', { class: 'small danger', onclick: guard(async () => { if (confirm('Excluir "' + d.title + '"?')) { await api('DELETE', '/api/admin/docs/' + d.id); renderAdmin(); } }) }, 'Excluir')))); };
+  const group = (title, list, note) => list.length ? h('div', { class: 'dgroup' }, h('h4', null, `${title} (${list.length})`), note && h('div', { class: 'mut' }, note), h('table', null, list.map(row))) : null;
+  const cards = [1, 2, 3, 4, 5].map((day) => {
+    const all = adm.docs.filter((d) => d.day === day);
+    const ess = all.filter((d) => !d.branch && !d.adminOnly);
+    const opt = all.filter((d) => d.branch && !d.adminOnly && (asked.has(d.id) || d.tag === 'hint'));
+    const conseq = all.filter((d) => d.branch && !d.adminOnly && !opt.includes(d));
+    const adminOnly = all.filter((d) => d.adminOnly);
+    return h('details', { class: 'card', open: true }, h('summary', null, h('b', null, `Dia ${day}`), h('span', { class: 'mut' }, `  ${all.length} documento(s)`)),
+      group('Essenciais · manhã (10:00)', ess.filter((d) => (d.wave || 1) === 1), 'Libere com "Liberar Dia ' + day + ' · onda 1" no Roteiro.'),
+      group('Essenciais · tarde (18:00)', ess.filter((d) => (d.wave || 1) === 2), 'Libere com "Liberar Dia ' + day + ' · onda 2" no Roteiro.'),
+      group('Optativo · caso perguntem', opt, 'Fica oculto. Libere em Pedidos quando a equipe pedir o assunto (ou envie a dica).'),
+      group('Consequências e desfechos (liberados pelas Ramificações)', conseq, 'Saem sozinhos ou quando você aplica a regra. Não libere à mão.'),
+      group('Só para você', adminOnly));
+  });
+  return h('div', null, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => editDoc(null) }, 'Novo documento'), h('span', { class: 'mut' }, 'Rótulos (núcleo, pista, ruído) só aparecem para você.')), cards);
 }
 function editDoc(d) {
   const f = { id: h('input', { value: d ? d.id : '', disabled: !!d }), title: h('input', { value: d ? d.title : '' }), source: h('input', { value: d ? d.source : '' }), day: h('select', null, [1, 2, 3, 4, 5].map((x) => h('option', { value: x, selected: d && d.day === x }, 'Dia ' + x))),
