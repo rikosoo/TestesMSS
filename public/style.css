@@ -82,3 +82,5 @@ td.bad{color:var(--bad)}td.ok{color:var(--ok)}td.warn{color:var(--warn)}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols .chk{display:flex;gap:8px;align-items:flex-start;margin:4px 0}
 
 .dgroup{margin:14px 0 6px}.dgroup h4{margin:0 0 4px}.ask{font-size:12px;color:#fbbf24;margin-top:3px}details.card>summary{cursor:pointer;font-size:16px;padding:4px 0}
+
+.conseq{border-left:3px solid var(--line);padding:6px 12px;margin:10px 0}.card h5{margin:8px 0 2px;color:var(--mut)}.card li.ok{color:#4ade80}.card li.warn{color:#fbbf24}.card li.bad{color:#f87171}

@@ -159,5 +159,6 @@ const ev2 = (rep, day, t) => rep.rows.find((r) => r.day === day).events.find((x)
   assert.equal((await call('GET', '/api/comms', null, dw.ck)).j.find((k) => k.id === 'diretoria').mine.grade, null, 'nota oculta até liberar');
   await call('POST', '/api/admin/comms/' + ci.id, { checked: ['situacao', 'decisao'], flags: [], note: 'bom', revealed: true }, A);
   assert.equal((await call('GET', '/api/comms', null, dw.ck)).j.find((k) => k.id === 'diretoria').mine.grade.score, 35);
+  const st5 = (await call('GET', '/api/admin/state', null, A)).j; assert.equal(st5.expected.length, 5); assert(st5.events.length >= 10, 'eventos do atacante para a aba Consequências');
   console.log('OK: todos os testes passaram');
 })().catch((e) => { console.error('FALHA:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

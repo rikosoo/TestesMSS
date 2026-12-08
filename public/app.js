@@ -327,6 +327,46 @@ function adminComms() {
   return box;
 }
 
+// ------------------------------------------------------------ admin: esperado e consequências
+const tgt = (t) => String(t || '').split('|').join(' ou ');
+function condLine(c, act) { return `${act[c.a] || c.a}${c.t ? ' [' + tgt(c.t) + ']' : ''}${c.by ? ` até o Dia ${c.by}` : ''}`; }
+function whenText(w, act) {
+  const p = [];
+  if (w && w.all && w.all.length) p.push('Fez tudo: ' + w.all.map((c) => condLine(c, act)).join(' + '));
+  if (w && w.any && w.any.length) p.push('Fez qualquer uma: ' + w.any.map((c) => condLine(c, act)).join(' | '));
+  if (w && w.none && w.none.length) p.push('E não fez: ' + w.none.map((c) => condLine(c, act)).join(' | '));
+  return p.length ? p.join('. ') : 'Quando nenhum caminho anterior se aplica (último recurso).';
+}
+function adminExpected() {
+  const act = Object.fromEntries(adm.branches.actions.map((a) => [a.id, a.label])); const dt = Object.fromEntries(adm.docs.map((d) => [d.id, d.title]));
+  const trl = { minerador: ['Minerador', 'clue-a'], ransomware: ['Ransomware', 'clue-b'], ruido: ['Ruído', 'noise'] };
+  const li = (x, cls) => h('li', { class: cls }, x.a ? (act[x.a.split(' ')[0]] || x.a) + (x.t ? ` · ${x.t}` : '') : x);
+  const actList = (title, arr, cls) => arr.length ? h('div', null, h('h5', null, title), h('ul', null, arr.map((x) => h('li', { class: cls }, (act[x.a.split(' ')[0]] || x.a) + (x.t ? ` · ${x.t}` : (x.a.includes(' ') ? ' ' + x.a.slice(x.a.indexOf(' ')) : '')))))) : null;
+  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'O que esperar de uma boa equipe'), h('p', { class: 'mut' }, 'Para cada dia: o que descobrir, as ações esperadas, o que pode e não pode, e o que a comunicação deve conter. Use para acompanhar a turma e no debrief.')),
+    adm.expected.map((e) => h('div', { class: 'card' }, h('h3', null, `Dia ${e.day} · ${e.headline}`),
+      h('h4', null, 'Esperar que achem'), h('ul', null, e.find.map((f) => h('li', null, h('span', { class: 'badge ' + trl[f.tr][1] }, trl[f.tr][0]), ' ', f.t, h('div', { class: 'mut' }, 'Onde: ' + f.docs.map((i) => dt[i] || i).join(' · '))))),
+      h('div', { class: 'cols' }, actList('Ações esperadas', e.act.ideal, 'ok'), actList('Pontos extras', e.act.bonus, 'warn'), actList('Erros', e.act.bad, 'bad')),
+      h('p', null, h('b', null, 'Resposta final: '), e.answer), h('p', null, h('b', null, 'Comunicação: '), e.comms), h('p', { class: 'warn' }, h('b', null, 'Sucesso: '), e.success))));
+}
+function adminConseq() {
+  const act = Object.fromEntries(adm.branches.actions.map((a) => [a.id, a.label])); const dt = Object.fromEntries(adm.docs.map((d) => [d.id, d.title]));
+  const rules = adm.branches.rules; const paths = rules.filter((r) => r.terminal).sort((a, b) => a.priority - b.priority); const inter = rules.filter((r) => !r.terminal);
+  const stopText = (e) => { const p = (e.stop || []).map((w) => whenText({ all: w.all, any: w.any }, act)); if (e.stopPaths) p.push('Contenção completa (caminhos finais antecipados)'); return p; };
+  const docList = (ids) => (ids || []).map((i) => dt[i] || i);
+  const cards = [1, 2, 3, 4].map((day) => {
+    const ev = adm.events.filter((x) => x.day === day); const cs = inter.filter((r) => r.applyFrom === day);
+    const biz = adm.docs.filter((d) => d.day === day && !d.branch && !d.adminOnly && /-chamado-/.test(d.id));
+    return h('div', { class: 'card' }, h('h3', null, `Dia ${day}`),
+      h('h4', null, 'O que o atacante faz se ninguém impedir'), ev.length ? h('ul', null, ev.map((x) => h('li', null, h('span', { class: 'badge ' + (x.kind === 'distracao' ? 'noise' : 'clue-b') }, x.kind === 'distracao' ? 'distração' : 'ataque'), ` ${x.time} · ${x.text}`,
+        stopText(x).length ? h('div', { class: 'ok' }, 'Impedido se a equipe: ' + stopText(x).join('  ·  ou  ·  ')) : h('div', { class: 'mut' }, 'Não depende da equipe.')))) : h('p', { class: 'mut' }, 'Nenhum evento novo.'),
+      biz.length ? h('div', null, h('h4', null, 'Pressão do negócio (chamados da rodada)'), h('ul', null, biz.map((d) => h('li', null, d.title)))) : null,
+      h('h4', null, `Consequências das ações da equipe que aparecem no Dia ${day}`), cs.length ? cs.map((r) => h('div', { class: 'conseq' }, h('div', null, h('b', null, r.title), r.id.startsWith('cost-') && h('span', { class: 'badge branch' }, ' custo de negócio'), r.enabled === false && h('span', { class: 'badge' }, ' desligada')), h('div', null, r.summary), h('div', { class: 'mut' }, 'Quando: ' + whenText(r.when, act)),
+        (r.effect.allow || []).length ? h('div', { class: 'ok' }, 'Libera: ' + docList(r.effect.allow).join(' · ')) : null, (r.effect.deny || []).length ? h('div', { class: 'bad' }, 'Esconde: ' + docList(r.effect.deny).join(' · ')) : null)) : h('p', { class: 'mut' }, 'Nenhuma consequência intermediária nesta rodada.'));
+  });
+  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Consequências dia a dia'), h('p', { class: 'mut' }, 'O que acontece se a equipe agir ou não agir. Uma ação do Dia N tem efeito ao fim da rodada, então só altera o que acontece a partir do Dia N+1. Os textos vêm das regras da aba Ramificações; editar lá atualiza aqui.')), cards,
+    h('div', { class: 'card' }, h('h3', null, 'Desfechos finais (Dia 5): vale o primeiro que atender'), paths.map((r) => h('div', { class: 'conseq' }, h('div', null, h('b', null, `${r.priority}. ${r.title}`), h('span', { class: 'badge' }, ` a partir do Dia ${r.applyFrom}`)), h('div', null, r.summary), r.impact && h('div', { class: 'warn' }, 'Impacto: ' + r.impact), h('div', { class: 'mut' }, 'Quando: ' + whenText(r.when, act)), (r.effect.allow || []).length ? h('div', { class: 'ok' }, 'Libera: ' + docList(r.effect.allow).join(' · ')) : null))));
+}
+
 // ------------------------------------------------------------ admin: painel ao vivo
 function adminLive() {
   const box = h('div', null, h('p', { class: 'mut' }, 'Carregando…'));
@@ -453,8 +493,8 @@ async function renderAdmin() {
   if (reportFor) return adminReport();
   adm = await api('GET', '/api/admin/state');
   const pend = adm.requests.filter((r) => r.status === 'pendente').length;
-  const tabs = [['guide', 'Roteiro'], ['live', 'Ao vivo'], ['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['comms', 'Comunicação'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
-  const views = { comms: adminComms, live: adminLive, guide: adminGuide, class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
+  const tabs = [['guide', 'Roteiro'], ['expected', 'Esperado'], ['conseq', 'Consequências'], ['live', 'Ao vivo'], ['users', 'Usuários'], ['docs', 'Documentos'], ['reqs', `Pedidos${pend ? ' (' + pend + ')' : ''}`], ['branches', 'Ramificações'], ['comms', 'Comunicação'], ['class', 'Turma'], ['subs', 'Respostas'], ['key', 'Gabarito']];
+  const views = { expected: adminExpected, conseq: adminConseq, comms: adminComms, live: adminLive, guide: adminGuide, class: adminClass, branches: adminBranches, users: adminUsers, docs: adminDocs, reqs: adminReqs, subs: adminSubs, key: adminKey };
   shell(h('div', null, h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: '#', class: tab === k ? 'on' : '', onclick: (e) => { e.preventDefault(); tab = k; renderAdmin(); } }, l))), views[tab]()));
 }
 const dayOptions = (cur) => [0, 1, 2, 3, 4, 5].map((d) => h('option', { value: d, selected: d === cur }, d === 0 ? 'Nenhum' : 'Dia ' + d));

@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const { buildDocs, FORM } = require('./scenario');
 const { ACTIONS, GROUPS, RULES } = require('./scenario/branches');
 const TL = require('./scenario/timeline');
-const { DAY_GUIDE, SIGNALS, NUDGES } = require('./scenario/guide');
+const { DAY_GUIDE, SIGNALS, NUDGES, EXPECTED } = require('./scenario/guide');
 const NPC = require('./scenario/npc');
 const COMMS = require('./scenario/comms');
 
@@ -235,7 +235,7 @@ route('POST', /^\/api\/submission$/, 'any', (req, res, body, m, ip, u) => {
 route('GET', /^\/api\/admin\/state$/, 'admin', (req, res) => send(res, 200, {
   users: db.users.map((u) => ({ ...pubUser(u), wave: u.wave ?? 9, overrides: u.overrides, seenCount: Object.keys(u.seen).length, branch: u.role === 'admin' ? null : branchState(u) })),
   docs: db.docs.map((d) => ({ ...meta(d), tag: d.tag, adminOnly: !!d.adminOnly, branch: !!d.branch, wave: d.wave || 1, size: d.body.length })),
-  guide: DAY_GUIDE, npc: NPC,
+  guide: DAY_GUIDE, expected: EXPECTED, events: TL.EVENTS, npc: NPC,
   branches: { settings: db.settings, rules: db.rules, actions: ACTIONS, groups: GROUPS },
   requests: db.requests.slice().reverse(),
   submissions: db.submissions.slice().reverse(),

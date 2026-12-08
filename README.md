@@ -119,3 +119,8 @@ Os CVEs são reais; empresa, pessoas, hosts, grupo "ObsidianTide" e eventos são
 - **Comunicação de crise:** a partir do Dia 3 a equipe escreve para a diretoria e o Jurídico/DPO (nota pública no Dia 4). Aba **Comunicação** (admin): rubrica com pesos e alertas (`scenario/comms.js`), exemplo de boa mensagem e opção de mostrar a nota ao jogador. A nota entra no relatório final.
 - `node tools/gen-historia.js` regenera as seções 9 a 11 do `HISTORIA-COMPLETA.md`.
 - Bancos antigos (`data/db.json`) não recebem os logs novos com volume: apague o arquivo para recomeçar.
+
+## Abas Esperado e Consequências (admin)
+
+- **Esperado:** por dia, o que uma boa equipe deve achar (rotulado minerador, ransomware ou ruído, com os documentos), as ações esperadas, pontos extras, erros, a resposta final possível e a comunicação esperada (`EXPECTED` em `scenario/guide.js`).
+- **Consequências:** por dia, o que o atacante faz se ninguém impedir (e o que o impede), a pressão do negócio, as consequências intermediárias das ações e os 8 desfechos finais. Lê as regras da aba Ramificações, então editar lá atualiza aqui.

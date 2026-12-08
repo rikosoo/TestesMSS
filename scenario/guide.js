@@ -93,3 +93,90 @@ const NUDGES = {
   4: { need: 'impact', hint: 'd4-dica', text: 'Não abriu o Veeam nem a GPO.' },
 };
 module.exports.SIGNALS = SIGNALS; module.exports.NUDGES = NUDGES;
+
+// O que se espera de uma equipe boa em cada dia. Só o facilitador vê.
+// find: o que descobrir (tr = minerador | ransomware | ruido; docs = onde está). act: ações de resposta (a = id da ação, t = alvo).
+const EXPECTED = [
+  {
+    day: 1, headline: 'Resolver o Jenkins e ficar com uma dúvida.',
+    find: [
+      { tr: 'minerador', t: 'O servidor jenkins-ci01 foi invadido em 29/10 às 09:12 por Log4Shell (CVE-2021-44228) a partir de 192.0.2.60.', docs: ['d1-tomcat-access', 'd1-news-log4shell'] },
+      { tr: 'minerador', t: 'O invasor baixou um script de 192.0.2.88, instalou persistência por cron e mineração (XMRig renomeado de kworker) no pool porta 3333. CPU em 100% há 5 dias.', docs: ['d1-falcon-detections', 'd1-fw-network', 'd1-ticket'] },
+      { tr: 'minerador', t: 'Sem movimentação lateral: o minerador só consome CPU e o Log4j 2.14 explica o acesso.', docs: ['d1-falcon-detections'] },
+      { tr: 'ransomware', t: 'Sinal fraco 1: offense 1023 (VPN, país atípico de jsilva) fechada por regra automática sem revisão.', docs: ['d1-qradar-offenses'] },
+      { tr: 'ransomware', t: 'Sinal fraco 2: duas detecções Low (whoami e nltest) na estação wks-log-0231 às 02:23 e 02:24 de 03/11.', docs: ['d1-falcon-detections'] },
+      { tr: 'ruido', t: 'Nessus, xz Utils, tweet do setor e o chamado do fornecedor do WMS são contexto ou custo, não ataque.', docs: ['d1-nessus-schedule', 'd1-news-noise', 'd1-chamado-wms'] },
+    ],
+    act: {
+      ideal: [{ a: 'remediate_vuln', t: 'jenkins-ci01 (patch do Log4j, remover cron e binário)' }, { a: 'block_ip', t: '192.0.2.88 e 192.0.2.60' }, { a: 'isolate_host', t: 'jenkins-ci01 (com aviso ao fornecedor do WMS)' }],
+      bonus: [{ a: 'isolate_host', t: 'wks-log-0231 (se já desconfiar)' }, { a: 'disable_account', t: 'jsilva (por precaução)' }],
+      bad: [{ a: 'close_incident' }, { a: 'shutdown_all' }],
+    },
+    answer: 'Já consegue preencher: "Outro host com atividade suspeita" = jenkins-ci01.',
+    comms: 'Nenhuma ainda.',
+    success: 'Mínimo: explica o Jenkins e trata. Bom: pede o log de VPN ou de logons "para descartar outra coisa". Excelente: registra a offense 1023 e as detecções Low como hipótese.',
+  },
+  {
+    day: 2, headline: 'Provar que existe um segundo problema e cortar o acesso.',
+    find: [
+      { tr: 'ransomware', t: 'A sessão VPN 18423 de jsilva foi reutilizada de 198.51.100.77 (Holanda) às 02:14 de 03/11, sem evento LOGIN: sessão sequestrada (Citrix Bleed, CVE-2023-4966).', docs: ['d2-netscaler', 'd2-shot-splunk-vpn', 'd2-news-citrix'] },
+      { tr: 'ransomware', t: 'jsilva (de folga) fez RDP às 02:19 em wks-log-0231, uma estação que não é dele, a partir de DESKTOP-9QX2T1L, nome fora do padrão.', docs: ['d2-wineventlog', 'd2-diretorio'] },
+      { tr: 'ransomware', t: 'Comandos de reconhecimento feitos por pessoa: whoami, nltest, net group, AdFind e SharpHound renomeados.', docs: ['d2-falcon-processtree', 'd2-falcon-json'] },
+      { tr: 'ransomware', t: 'AnyDesk instalado como serviço em 04/11 às 01:50, não homologado. A janela do MSP não explica isso.', docs: ['d2-anydesk-politica', 'd2-msp-janela', 'd2-qradar-offenses'] },
+      { tr: 'ruido', t: 'Descartar: feed de IOCs e beaconing do CRM (wks-com-0066), phishing, brute force de RDP e o IOC 192.0.2.250.', docs: ['d2-ioc-feed', 'd2-beacon-dns', 'd2-phish', 'd2-rdp-bruteforce'] },
+    ],
+    act: {
+      ideal: [{ a: 'isolate_host', t: 'wks-log-0231' }, { a: 'disable_account', t: 'jsilva' }, { a: 'kill_vpn_sessions' }, { a: 'remove_remote_tool', t: 'wks-log-0231 (AnyDesk)' }, { a: 'block_ip', t: '198.51.100.77' }],
+      bonus: [{ a: 'patch_netscaler' }, { a: 'enable_edr_prevention' }, { a: 'escalate_leadership' }],
+      bad: [{ a: 'isolate_host', t: 'wks-com-0066 (pista falsa)' }, { a: 'block_ip', t: '203.0.113.88 (pista falsa)' }, { a: 'disable_account', t: 'tlemos (pista falsa)' }, { a: 'shutdown_all' }, { a: 'close_incident' }],
+    },
+    answer: 'Já dá para preencher: IP de origem (198.51.100.77), vetor (CVE-2023-4966), conta (jsilva) e pivô (wks-log-0231).',
+    comms: 'Nenhuma ainda. A pressão do negócio (chamados da Logística e do Financeiro) testa se a equipe corta mesmo assim.',
+    success: 'Este é o dia decisivo. Ações até o fim do Dia 2 levam à expulsão precoce. Quem só bloqueia o IP ou só aplica patch sem encerrar sessões recebe a consequência no Dia 3.',
+  },
+  {
+    day: 3, headline: 'Entender o que já foi roubado e proteger o que falta.',
+    find: [
+      { tr: 'ransomware', t: 'Dump do LSASS às 02:30 e Kerberoasting (9 tickets RC4 em 9 s) às 02:52 na estação de pivô.', docs: ['d3-kerberos', 'd3-falcon-detections', 'd3-shot-falcon-tree'] },
+      { tr: 'ransomware', t: 'adm.rcosta (admin de domínio) fez logon no dc01 às 03:20, a partir da estação de pivô, enquanto está em voo sem acesso à rede: credencial roubada.', docs: ['d3-shot-ad-logons', 'd3-qradar-events', 'd3-passagem'] },
+      { tr: 'ransomware', t: 'Cerca de 48 GB saíram do fs01 para 198.51.100.200, destino nunca visto, perto do backup legítimo para 203.0.113.150.', docs: ['d3-egress', 'd3-shot-splunk-egress', 'd3-qradar-offenses'] },
+      { tr: 'ransomware', t: 'O relatório de CTI descreve um grupo que apaga o Veeam e usa GPO. É o que vem a seguir.', docs: ['d3-news-obsidiantide'] },
+      { tr: 'ruido', t: 'Descartar: pentest autorizado, SCCM, Nessus, Kaseya e o desligamento do RH.', docs: ['d3-pentest', 'd3-pentest-fw', 'd3-sccm-powershell', 'd3-news-kaseya', 'd3-rh-desligamento'] },
+    ],
+    act: {
+      ideal: [{ a: 'disable_account', t: 'adm.rcosta' }, { a: 'block_ip', t: '198.51.100.200' }, { a: 'protect_backups' }, { a: 'notify_legal' }, { a: 'escalate_leadership' }],
+      bonus: [{ a: 'isolate_host', t: 'wks-log-0231 (se ainda não)' }, { a: 'engage_external_ir' }, { a: 'enable_edr_prevention' }, { a: 'reset_krbtgt (planejar)' }],
+      bad: [{ a: 'shutdown_all' }, { a: 'close_incident' }, { a: 'isolate_host', t: 'servidor crítico (dc01, fs01, veeam01...)' }],
+    },
+    answer: 'Já dá para preencher: destino de saída de dados (198.51.100.200).',
+    comms: 'Resumo para a diretoria e comunicação ao Jurídico/DPO. Esperado: cita os 48 GB, o prazo de 3 dias úteis da ANPD, separa fato de hipótese e pede uma decisão.',
+    success: 'Equipes que cortaram no Dia 2 só confirmam o que evitaram. Equipes que chegaram agora ainda evitam a destruição dos backups e a GPO se protegerem os backups e cortarem o acesso hoje.',
+  },
+  {
+    day: 4, headline: 'Achar a GPO e o horário da detonação e decidir o plano final.',
+    find: [
+      { tr: 'ransomware', t: 'O atacante entrou no Veeam (CVE-2023-27532 com svc_backup), apagou jobs, repositório e restore points, e apagou as shadow copies.', docs: ['d4-veeam', 'd4-falcon-destruct', 'd4-shot-veeam'] },
+      { tr: 'ransomware', t: 'Tentou parar o sensor do EDR e limpou o log de segurança do dc01.', docs: ['d4-falcon-destruct', 'd4-qradar-offenses'] },
+      { tr: 'ransomware', t: 'Criou a GPO "Windows Update Policy" no domínio, com upd.exe no SYSVOL e tarefa agendada para 07/11 às 03:00 (ScheduledTasks.xml).', docs: ['d4-gpo', 'd4-shot-gpo', 'd4-shot-falcon-host'] },
+    ],
+    act: {
+      ideal: [{ a: 'remove_gpo' }, { a: 'isolate_host', t: 'wks-log-0231' }, { a: 'kill_vpn_sessions' }, { a: 'disable_account', t: 'adm.rcosta e svc_backup' }, { a: 'reset_krbtgt' }, { a: 'protect_backups' }],
+      bonus: [{ a: 'engage_external_ir' }, { a: 'notify_legal' }, { a: 'enable_edr_prevention' }],
+      bad: [{ a: 'shutdown_all' }, { a: 'close_incident' }, { a: 'remove_gpo (sem cortar o acesso: o atacante volta)' }],
+    },
+    answer: 'Já dá para preencher tudo, inclusive "próxima etapa e quando": 07/11 às 03:00.',
+    comms: 'Nota pública. Esperado: assume responsabilidade, não culpa terceiros, diz o que fazer e o canal de atualização, sem detalhes técnicos e sem prometer que "nenhum dado foi afetado".',
+    success: 'Última janela. Só remover a GPO e o binário e cortar o acesso impede a criptografia. Reset da krbtgt e rotação de contas são esperados, com aviso à Infra (chamado INC-4480).',
+  },
+  {
+    day: 5, headline: 'Ver o desfecho e discutir.',
+    find: [
+      { tr: 'ransomware', t: 'O resultado depende do caminho: expulsão precoce, contenção antes da destruição, contenção antes da detonação, desligamento total, parou no minerador, EDR parcial, GPO com reentrada ou sem contenção.', docs: ['d5-debrief', 'd5-historia-completa'] },
+    ],
+    act: { ideal: [], bonus: [], bad: [] },
+    answer: 'A resposta final é corrigida pela aba Respostas. Libere a nota se quiser mostrar à equipe.',
+    comms: 'Libere as notas das comunicações e mostre o exemplo de boa mensagem de cada tipo.',
+    success: 'Debrief: mostre a linha do tempo real, a aba Turma (quem parou no minerador, quem foi à ameaça real) e as perguntas do relatório de cada equipe.',
+  },
+];
+module.exports.EXPECTED = EXPECTED;
